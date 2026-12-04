@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en-GB" data-astryx-theme="y2k">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#cdd0ff">
+  <meta name="description" content="A cheerful felt toy materials planner for tracking colours, shapes and fabric stock.">
+  <title>Izzy Felt Club · Fabric planner</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-y2k@0.6.5/theme.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-y2k@0.6.5/fonts.css">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="Izzy Felt Club home"><span class="brand-mark" aria-hidden="true">✦</span><span>IZZY <b>FELT CLUB</b></span></a>
+      <div class="save-state" aria-live="polite"><i></i><span id="saveStatus">Saved here</span></div>
+    </header>
+    <main>
+      <section class="intro">
+        <div><p class="eyebrow">STOCK &amp; MAKER'S PLANNER</p><h1>Fabric, <em>sorted.</em></h1><p>Plan each soft toy, assign its colours, and keep every centimetre accounted for.</p></div>
+        <div class="sticker" aria-label="Felt made, big ideas"><span class="foil"></span><span class="spark">✦</span><small>FELT MADE</small><strong>BIG<br>IDEAS</strong><span class="sticker-star">✳</span></div>
+      </section>
+      <section class="summary" aria-label="Stock summary">
+        <article class="metric metric-stock"><span>ON HAND</span><b><i id="stockTotal">0</i> <small>cm</small></b><p id="stockCount">0 colours tracked</p></article>
+        <article class="metric metric-used"><span>COMMITTED</span><b><i id="committedTotal">0</i> <small>cm</small></b><p id="toyCount">0 soft toys planned</p></article>
+        <article class="metric metric-left"><span>REMAINING</span><b><i id="remainingTotal">0</i> <small>cm</small></b><p id="remainingNote">Add colours to see your balance</p></article>
+      </section>
+      <nav class="tabs" role="tablist" aria-label="Planner views">
+        <button class="tab active" id="calcTab" type="button" role="tab" aria-selected="true" aria-controls="calcView" data-view="calc">✎ Calculator</button>
+        <button class="tab" id="stockTab" type="button" role="tab" aria-selected="false" aria-controls="stockView" data-view="stock" tabindex="-1">▦ Stock</button>
+        <button class="backup-open" id="openBackup" type="button">↗ Backup</button>
+      </nav>
+      <section class="view" id="calcView" role="tabpanel" aria-labelledby="calcTab">
+        <div class="shape-panel">
+          <div><p class="eyebrow">01 / SHAPE LENGTHS</p><h2>Centimetres per piece</h2><p>Each colour placement uses the selected shape length on one toy.</p></div>
+          <div class="shape-fields">
+            <label><b><span class="shape-icon circle">○</span> CIRCLE</b><span class="unit"><input type="number" min="0" step="0.1" value="43" placeholder="cm" data-shape="circle" aria-label="Circle shape length in centimetres"><i>cm</i></span></label>
+            <label><b><span class="shape-icon heart">♡</span> HEART</b><span class="unit"><input type="number" min="0" step="0.1" value="50" placeholder="cm" data-shape="heart" aria-label="Heart shape length in centimetres"><i>cm</i></span></label>
+            <label><b><span class="shape-icon star">✦</span> STAR</b><span class="unit"><input type="number" min="0" step="0.1" value="57" placeholder="cm" data-shape="star" aria-label="Star shape length in centimetres"><i>cm</i></span></label>
+          </div>
+        </div>
+        <div class="section-head">
+          <div><p class="eyebrow">02 / SOFT TOYS</p><h2>Your make list <span class="count" id="toyCountBadge">0</span></h2></div>
+          <div class="actions"><div class="slot-count"><span>Ruffle slots <b id="slotCount">3</b></span><button id="minusSlot" type="button" aria-label="Remove last ruffle slot">−</button><button id="plusSlot" type="button" aria-label="Add a ruffle slot">+</button></div><button class="button primary" id="addToy" type="button">＋ Add soft toy</button></div>
+        </div>
+        <p class="notice" id="shapeNotice" hidden>✳ Set the Heart or Star length above to include those designs in your totals.</p>
+        <div class="table-box" id="toyTableBox"><table><thead><tr><th>Soft toy</th><th>Qty</th><th>Shape</th><th>Ruffle colours</th><th>Collar</th><th>Per toy</th><th>Total</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="toyRows"></tbody></table></div>
+        <div class="empty" id="toyEmpty" hidden><span>✳</span><h3>Your make list is ready</h3><p>Add a soft toy, then choose its shape and colour placements.</p><button class="button secondary" type="button" data-add-first>Add a soft toy</button></div>
+        <p class="footnote">ⓘ A repeated colour counts once for each slot. Two blue ruffles use twice the shape length per toy.</p>
+      </section>
+      <section class="view stock-view" id="stockView" role="tabpanel" aria-labelledby="stockTab" hidden>
+        <div class="section-head stock-title"><div><p class="eyebrow">01 / MATERIALS</p><h2>Your colour shelf <span class="count" id="colourCount">0</span></h2><p>Add a colour and the centimetres you have on hand.</p></div></div>
+        <form class="add-colour" id="addColourForm">
+          <label class="field name-field"><span>Colour name</span><input id="newColourName" maxlength="50" placeholder="e.g. Bubblegum pink" required autocomplete="off"></label>
+          <label class="field"><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
+          <label class="field"><span>Swatch</span><input class="swatch-picker" id="newColourHex" type="color" value="#ff83c7" aria-label="Choose colour swatch"></label>
+          <button class="button primary" type="submit">＋ Add colour</button>
+        </form>
+        <p class="form-message" id="colourMessage" role="status"></p>
+        <div class="stock-head" aria-hidden="true"><span>Colour</span><span>On hand</span><span>Committed</span><span>Per used piece</span><span>Remaining</span><span>Status</span></div>
+        <div class="stock-list" id="stockRows"></div>
+        <div class="empty" id="stockEmpty" hidden><span>✳</span><h3>Give your shelf a colour</h3><p>Stock lengths here will be matched to the colours in your make list.</p></div>
+        <p class="footnote">ⓘ Per used piece is the average cm for each toy that uses that colour. Remaining can go below zero when a plan needs more stock.</p>
+      </section>
+      <p class="storage-warning" id="storageWarning" role="alert" hidden></p>
+    </main>
+    <footer><span>MADE WITH FELT, PLANNED WITH LOVE</span><span>YOUR DATA STAYS IN THIS BROWSER <b>♥</b></span></footer>
+  </div>
+
+  <button class="converter-launch" id="openConverter" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="yardDrawer"><span class="convert-icon">↔</span> Yards <b>↔</b> cm <i>✦</i></button>
+  <dialog class="yard-drawer" id="yardDrawer" aria-labelledby="drawerTitle">
+    <div class="drawer-top"><span class="eyebrow">QUICK CONVERTER</span><span>✳</span></div>
+    <div class="drawer-heading"><div><h2 id="drawerTitle">Yards <em>↔</em> cm</h2><p>Convert fabric length either way.</p></div><button class="close" id="closeConverter" type="button" aria-label="Close converter">×</button></div>
+    <div class="conversion-note">1 yard <span>=</span> <b>91.44 cm</b></div>
+    <label class="converter-field"><span>Yards</span><span class="unit"><input type="number" id="yardsInput" min="0" step="any" placeholder="0" inputmode="decimal"><i>yd</i></span></label>
+    <div class="down-arrow" aria-hidden="true">↓</div>
+    <label class="converter-field"><span>Centimetres</span><span class="unit"><input type="number" id="cmInput" min="0" step="any" placeholder="0" inputmode="decimal"><i>cm</i></span></label>
+    <button class="button secondary clear-converter" id="clearConverter" type="button">Clear lengths</button>
+    <p class="drawer-note">This quick helper does not change your stock sheet.</p>
+  </dialog>
+
+  <dialog class="backup-dialog" id="backupDialog" aria-labelledby="backupTitle">
+    <div class="dialog-head"><div><p class="eyebrow">SAVE A COPY</p><h2 id="backupTitle">Back up your plan</h2></div><button class="close" id="closeBackup" type="button" aria-label="Close backup window">×</button></div>
+    <div class="backup-tabs" role="tablist" aria-label="Backup actions"><button class="backup-tab active" type="button" role="tab" aria-selected="true" data-mode="export">Export</button><button class="backup-tab" type="button" role="tab" aria-selected="false" data-mode="import" tabindex="-1">Import</button></div>
+    <section id="exportPane" role="tabpanel"><label class="field"><span>Backup text</span><textarea id="exportText" readonly spellcheck="false"></textarea></label><p class="drawer-note">Copy this text somewhere safe. It includes stock, toys, shape lengths and colour slots.</p><button class="button primary full" id="copyBackup" type="button">▣ Copy backup text</button></section>
+    <section id="importPane" role="tabpanel" hidden><label class="field"><span>Paste backup text</span><textarea id="importText" spellcheck="false" placeholder="Paste an Izzy Felt Club backup here…"></textarea></label><p class="drawer-note">Importing replaces the plan saved in this browser.</p><button class="button primary full" id="importBackup" type="button">↙ Import this backup</button></section>
+    <p class="form-message" id="backupMessage" role="status" aria-live="polite"></p>
+  </dialog>
+  <noscript><p class="noscript">Enable JavaScript to calculate and save your planner in this browser.</p></noscript>
+</body>
+</html>
