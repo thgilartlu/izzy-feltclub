@@ -25,9 +25,9 @@
         <div class="sticker" aria-label="Felt made, big ideas"><span class="foil"></span><span class="spark">✦</span><small>FELT MADE</small><strong>BIG<br>IDEAS</strong><span class="sticker-star">✳</span></div>
       </section>
       <section class="summary" aria-label="Stock summary">
-        <article class="metric metric-stock"><span>ON HAND</span><b><i id="stockTotal">0</i> <small>cm</small></b><p id="stockCount">0 colours tracked</p></article>
-        <article class="metric metric-used"><span>COMMITTED</span><b><i id="committedTotal">0</i> <small>cm</small></b><p id="toyCount">0 soft toys planned</p></article>
-        <article class="metric metric-left"><span>REMAINING</span><b><i id="remainingTotal">0</i> <small>cm</small></b><p id="remainingNote">Add colours to see your balance</p></article>
+        <article class="metric metric-stock"><span>RUFFLES LEFT</span><b><i id="rufflesRemaining">0</i> <small>cm</small></b><p><span id="rufflesOnHand">0</span> cm on hand · <span id="rufflesCommitted">0</span> cm committed</p></article>
+        <article class="metric metric-used"><span>FELT CUTS FIT</span><b><i id="feltFitSummary">0 / 0</i></b><p id="feltStockSummary">Add felt strips to plan cuts</p></article>
+        <article class="metric metric-left"><span>TAPE LEFT</span><b><i id="tapeRemaining">0</i> <small>cm</small></b><p><span id="tapeOnHand">0</span> cm on hand · <span id="tapeCommitted">0</span> cm committed</p></article>
       </section>
       <nav class="tabs" role="tablist" aria-label="Planner views">
         <button class="tab active" id="calcTab" type="button" role="tab" aria-selected="true" aria-controls="calcView" data-view="calc">✎ Calculator</button>
@@ -36,34 +36,47 @@
       </nav>
       <section class="view" id="calcView" role="tabpanel" aria-labelledby="calcTab">
         <div class="shape-panel">
-          <div><h2>Centimetres per piece</h2><p>Each colour placement uses the selected shape length on one toy.</p></div>
+          <div><h2>Pattern sizes</h2><p>Base and hat use cut dimensions. Ruffles and extras use the shape lengths below.</p><div class="universal-allowances"><span>Ruffle collar <b>10 cm</b></span><span>Hat triangle <b>5 × 7 cm</b></span></div></div>
           <div class="shape-fields">
-            <label><b><span class="shape-icon circle">○</span> CIRCLE</b><span class="unit"><input type="number" min="0" step="0.1" value="43" placeholder="cm" data-shape="circle" aria-label="Circle shape length in centimetres"><i>cm</i></span></label>
-            <label><b><span class="shape-icon heart">♡</span> HEART</b><span class="unit"><input type="number" min="0" step="0.1" value="50" placeholder="cm" data-shape="heart" aria-label="Heart shape length in centimetres"><i>cm</i></span></label>
-            <label><b><span class="shape-icon star">✦</span> STAR</b><span class="unit"><input type="number" min="0" step="0.1" value="57" placeholder="cm" data-shape="star" aria-label="Star shape length in centimetres"><i>cm</i></span></label>
+            <label><b><span class="shape-icon circle" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span> CIRCLE <small>Base 12 × 12 cm</small></b><span class="unit"><input type="number" min="0" step="0.1" value="43" placeholder="cm" data-shape="circle" aria-label="Circle ruffle and tape length in centimetres"><i>cm</i></span></label>
+            <label><b><span class="shape-icon heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8.2-4.7-8.2-11A4.8 4.8 0 0 1 12 7.4 4.8 4.8 0 0 1 20.2 10C20.2 16.3 12 21 12 21Z"/></svg></span> HEART <small>Base 13.5 × 14 cm</small></b><span class="unit"><input type="number" min="0" step="0.1" value="50" placeholder="cm" data-shape="heart" aria-label="Heart ruffle and tape length in centimetres"><i>cm</i></span></label>
+            <label><b><span class="shape-icon star" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 2.5 2.8 6.4 7 .7-5.3 4.6 1.6 7-6.1-3.7-6.1 3.7 1.6-7-5.3-4.6 7-.7Z"/></svg></span> STAR <small>Base 13.5 × 14 cm</small></b><span class="unit"><input type="number" min="0" step="0.1" value="57" placeholder="cm" data-shape="star" aria-label="Star ruffle and tape length in centimetres"><i>cm</i></span></label>
           </div>
         </div>
         <div class="section-head">
           <div><h2>Your make list <span class="count" id="toyCountBadge">0</span></h2></div>
-          <div class="actions"><div class="slot-count"><span>Ruffle slots <b id="slotCount">3</b></span><button id="minusSlot" type="button" aria-label="Remove last ruffle slot">−</button><button id="plusSlot" type="button" aria-label="Add a ruffle slot">+</button></div><button class="button primary" id="addToy" type="button">＋ Add soft toy</button></div>
+          <div class="actions"><button class="button primary" id="addToy" type="button">＋ Add soft toy</button></div>
         </div>
-        <p class="notice" id="shapeNotice" hidden>✳ Set the Heart or Star length above to include those designs in your totals.</p>
-        <div class="table-box" id="toyTableBox"><table><thead><tr><th>Soft toy</th><th>Qty</th><th>Shape</th><th>Ruffle colours</th><th>Collar</th><th>Per toy</th><th>Total</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="toyRows"></tbody></table></div>
+        <p class="notice" id="shapeNotice" hidden>✳ Set the selected shape’s ruffle and tape length above to finish those estimates.</p>
+        <div class="table-box" id="toyTableBox"><table><thead><tr><th>Soft toy</th><th>Qty</th><th>Shape</th><th>Base felt</th><th>Hat felt</th><th>Ruffles &amp; collar</th><th>Tape extras</th><th>Felt bounds</th><th>Ruffles used</th><th>Tape used</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="toyRows"></tbody></table></div>
         <div class="empty" id="toyEmpty" hidden><span>✳</span><h3>Your make list is ready</h3><p>Add a soft toy, then choose its shape and colour placements.</p><button class="button secondary" type="button" data-add-first>Add a soft toy</button></div>
-        <p class="footnote">ⓘ A repeated colour counts once for each slot. Two blue ruffles use twice the shape length per toy.</p>
+        <p class="footnote">ⓘ Felt is planned in rectangular pattern bounds; actual shapes may nest more tightly. Ruffles and tape use the selected shape length; each collar uses 10 cm.</p>
       </section>
       <section class="view stock-view" id="stockView" role="tabpanel" aria-labelledby="stockTab" hidden>
-        <div class="section-head stock-title"><div><h2>Your colour shelf <span class="count" id="colourCount">0</span></h2><p>Add a colour and the centimetres you have on hand.</p></div></div>
+        <div class="section-head stock-title"><div><h2>Your materials shelf <span class="count" id="colourCount">0</span></h2><p>Keep Ruffles, Felt and Tape stock together with their planned use.</p></div></div>
+        <div class="stock-categories" role="tablist" aria-label="Stock category">
+          <button class="stock-category active" id="rufflesStockTab" type="button" role="tab" aria-selected="true" aria-controls="stockRows" data-stock-category="ruffles">Ruffles <b data-category-count="ruffles">0</b></button>
+          <button class="stock-category" id="feltStockTab" type="button" role="tab" aria-selected="false" aria-controls="stockRows" data-stock-category="felt" tabindex="-1">Felt <b data-category-count="felt">0</b></button>
+          <button class="stock-category" id="tapeStockTab" type="button" role="tab" aria-selected="false" aria-controls="stockRows" data-stock-category="tape" tabindex="-1">Tape <b data-category-count="tape">0</b></button>
+        </div>
+        <div class="category-summary" aria-label="Selected category totals">
+          <div><span data-category-label="onHand">ON HAND</span><b id="categoryOnHand">0 cm</b></div>
+          <div><span data-category-label="committed">COMMITTED</span><b id="categoryCommitted">0 cm</b></div>
+          <div><span data-category-label="remaining">REMAINING</span><b id="categoryRemaining">0 cm</b></div>
+        </div>
         <form class="add-colour" id="addColourForm">
+          <label class="field category-field"><span>Category</span><select id="newColourCategory"><option value="ruffles">Ruffles</option><option value="felt">Felt</option><option value="tape">Tape</option></select></label>
           <label class="field name-field"><span>Colour name</span><input id="newColourName" maxlength="50" placeholder="e.g. Bubblegum pink" required autocomplete="off"></label>
-          <label class="field"><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
-          <label class="field"><span>Swatch</span><input class="swatch-picker" id="newColourHex" type="color" value="#ff83c7" aria-label="Choose colour swatch"></label>
+          <label class="field linear-stock-field" data-linear-stock><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
+          <label class="field felt-stock-field" data-felt-stock hidden><span>Strip width</span><span class="unit"><input id="newColourWidth" type="number" min="0.1" step="0.1" value="20" disabled><i>cm</i></span></label>
+          <label class="field felt-stock-field" data-felt-stock hidden><span>Strip length</span><span class="unit"><input id="newColourLength" type="number" min="0" step="0.1" value="0" disabled><i>cm</i></span></label>
+          <label class="field swatch-field"><span>Swatch</span><input class="swatch-picker" id="newColourHex" type="color" value="#ff83c7" aria-label="Choose colour swatch"></label>
           <button class="button primary" type="submit">＋ Add colour</button>
         </form>
         <p class="form-message" id="colourMessage" role="status"></p>
-        <div class="stock-head" aria-hidden="true"><span>Colour</span><span>On hand</span><span>Committed</span><span>Per used piece</span><span>Remaining</span><span>Status</span></div>
-        <div class="stock-list" id="stockRows"></div>
-        <div class="empty" id="stockEmpty" hidden><span>✳</span><h3>Give your shelf a colour</h3><p>Stock lengths here will be matched to the colours in your make list.</p></div>
+        <div class="stock-head" id="stockHead" aria-hidden="true"><span data-stock-heading="material">Colour</span><span data-stock-heading="onHand">On hand</span><span data-stock-heading="committed">Committed</span><span data-stock-heading="perPiece">Per used piece</span><span data-stock-heading="remaining">Remaining</span><span data-stock-heading="status">Status</span></div>
+        <div class="stock-list" id="stockRows" role="tabpanel" aria-labelledby="rufflesStockTab"></div>
+        <div class="empty" id="stockEmpty" hidden><span>✳</span><h3>Add stock to this category</h3><p>Colours and tapes here will be matched to the entries in your make list.</p></div>
         <p class="footnote">ⓘ Per used piece is the average cm for each toy that uses that colour. Remaining can go below zero when a plan needs more stock.</p>
       </section>
       <p class="storage-warning" id="storageWarning" role="alert" hidden></p>
@@ -88,6 +101,12 @@
     <section id="exportPane" role="tabpanel"><label class="field"><span>Backup text</span><textarea id="exportText" readonly spellcheck="false"></textarea></label><p class="drawer-note">Copy this text somewhere safe. It includes stock, toys, shape lengths and colour slots.</p><button class="button primary full" id="copyBackup" type="button">▣ Copy backup text</button></section>
     <section id="importPane" role="tabpanel" hidden><label class="field"><span>Paste backup text</span><textarea id="importText" spellcheck="false" placeholder="Paste an Izzy Felt Club backup here…"></textarea></label><p class="drawer-note">Importing replaces the plan saved in this browser.</p><button class="button primary full" id="importBackup" type="button">↙ Import this backup</button></section>
     <p class="form-message" id="backupMessage" role="status" aria-live="polite"></p>
+  </dialog>
+  <dialog class="cut-layout-dialog" id="cutLayoutDialog" aria-labelledby="cutLayoutTitle">
+    <div class="dialog-head"><div><h2 id="cutLayoutTitle">Felt cut layout</h2><p class="drawer-note" id="cutLayoutSubtitle"></p></div><button class="close" id="closeCutLayout" type="button" aria-label="Close cut layout">×</button></div>
+    <div class="cut-layout-summary"><div><span>Patterns fit</span><b id="cutFit">0 / 0</b></div><div><span>Length used</span><b id="cutLengthUsed">0 cm</b></div><div><span>Length left</span><b id="cutLengthLeft">0 cm</b></div></div>
+    <div class="cut-diagram-frame"><div id="cutDiagram" class="cut-diagram"></div></div>
+    <p class="drawer-note" id="cutLayoutNote">Layout uses each pattern’s rectangular cut bounds and may rotate pieces 90°. Curved shapes may nest more tightly when cut by hand.</p>
   </dialog>
   <noscript><p class="noscript">Enable JavaScript to calculate and save your planner in this browser.</p></noscript>
 </body>
