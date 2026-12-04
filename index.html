@@ -21,7 +21,7 @@
     </header>
     <main>
       <section class="intro">
-        <div><p class="eyebrow">STOCK &amp; MAKER'S PLANNER</p><h1>Fabric, <em>sorted.</em></h1><p>Plan each soft toy, assign its colours, and keep every centimetre accounted for.</p></div>
+        <div class="intro-copy"><h1>Fabric, <em>sorted.</em></h1><p>Plan each soft toy, assign its colours, and keep every centimetre accounted for.</p></div>
         <div class="sticker" aria-label="Felt made, big ideas"><span class="foil"></span><span class="spark">✦</span><small>FELT MADE</small><strong>BIG<br>IDEAS</strong><span class="sticker-star">✳</span></div>
       </section>
       <section class="summary" aria-label="Stock summary">
@@ -36,7 +36,7 @@
       </nav>
       <section class="view" id="calcView" role="tabpanel" aria-labelledby="calcTab">
         <div class="shape-panel">
-          <div><p class="eyebrow">01 / SHAPE LENGTHS</p><h2>Centimetres per piece</h2><p>Each colour placement uses the selected shape length on one toy.</p></div>
+          <div><h2>Centimetres per piece</h2><p>Each colour placement uses the selected shape length on one toy.</p></div>
           <div class="shape-fields">
             <label><b><span class="shape-icon circle">○</span> CIRCLE</b><span class="unit"><input type="number" min="0" step="0.1" value="43" placeholder="cm" data-shape="circle" aria-label="Circle shape length in centimetres"><i>cm</i></span></label>
             <label><b><span class="shape-icon heart">♡</span> HEART</b><span class="unit"><input type="number" min="0" step="0.1" value="50" placeholder="cm" data-shape="heart" aria-label="Heart shape length in centimetres"><i>cm</i></span></label>
@@ -44,7 +44,7 @@
           </div>
         </div>
         <div class="section-head">
-          <div><p class="eyebrow">02 / SOFT TOYS</p><h2>Your make list <span class="count" id="toyCountBadge">0</span></h2></div>
+          <div><h2>Your make list <span class="count" id="toyCountBadge">0</span></h2></div>
           <div class="actions"><div class="slot-count"><span>Ruffle slots <b id="slotCount">3</b></span><button id="minusSlot" type="button" aria-label="Remove last ruffle slot">−</button><button id="plusSlot" type="button" aria-label="Add a ruffle slot">+</button></div><button class="button primary" id="addToy" type="button">＋ Add soft toy</button></div>
         </div>
         <p class="notice" id="shapeNotice" hidden>✳ Set the Heart or Star length above to include those designs in your totals.</p>
@@ -53,7 +53,7 @@
         <p class="footnote">ⓘ A repeated colour counts once for each slot. Two blue ruffles use twice the shape length per toy.</p>
       </section>
       <section class="view stock-view" id="stockView" role="tabpanel" aria-labelledby="stockTab" hidden>
-        <div class="section-head stock-title"><div><p class="eyebrow">01 / MATERIALS</p><h2>Your colour shelf <span class="count" id="colourCount">0</span></h2><p>Add a colour and the centimetres you have on hand.</p></div></div>
+        <div class="section-head stock-title"><div><h2>Your colour shelf <span class="count" id="colourCount">0</span></h2><p>Add a colour and the centimetres you have on hand.</p></div></div>
         <form class="add-colour" id="addColourForm">
           <label class="field name-field"><span>Colour name</span><input id="newColourName" maxlength="50" placeholder="e.g. Bubblegum pink" required autocomplete="off"></label>
           <label class="field"><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
@@ -73,7 +73,6 @@
 
   <button class="converter-launch" id="openConverter" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="yardDrawer"><span class="convert-icon">↔</span> Yards <b>↔</b> cm <i>✦</i></button>
   <dialog class="yard-drawer" id="yardDrawer" aria-labelledby="drawerTitle">
-    <div class="drawer-top"><span class="eyebrow">QUICK CONVERTER</span><span>✳</span></div>
     <div class="drawer-heading"><div><h2 id="drawerTitle">Yards <em>↔</em> cm</h2><p>Convert fabric length either way.</p></div><button class="close" id="closeConverter" type="button" aria-label="Close converter">×</button></div>
     <div class="conversion-note">1 yard <span>=</span> <b>91.44 cm</b></div>
     <label class="converter-field"><span>Yards</span><span class="unit"><input type="number" id="yardsInput" min="0" step="any" placeholder="0" inputmode="decimal"><i>yd</i></span></label>
@@ -84,7 +83,7 @@
   </dialog>
 
   <dialog class="backup-dialog" id="backupDialog" aria-labelledby="backupTitle">
-    <div class="dialog-head"><div><p class="eyebrow">SAVE A COPY</p><h2 id="backupTitle">Back up your plan</h2></div><button class="close" id="closeBackup" type="button" aria-label="Close backup window">×</button></div>
+    <div class="dialog-head"><div><h2 id="backupTitle">Back up your plan</h2></div><button class="close" id="closeBackup" type="button" aria-label="Close backup window">×</button></div>
     <div class="backup-tabs" role="tablist" aria-label="Backup actions"><button class="backup-tab active" type="button" role="tab" aria-selected="true" data-mode="export">Export</button><button class="backup-tab" type="button" role="tab" aria-selected="false" data-mode="import" tabindex="-1">Import</button></div>
     <section id="exportPane" role="tabpanel"><label class="field"><span>Backup text</span><textarea id="exportText" readonly spellcheck="false"></textarea></label><p class="drawer-note">Copy this text somewhere safe. It includes stock, toys, shape lengths and colour slots.</p><button class="button primary full" id="copyBackup" type="button">▣ Copy backup text</button></section>
     <section id="importPane" role="tabpanel" hidden><label class="field"><span>Paste backup text</span><textarea id="importText" spellcheck="false" placeholder="Paste an Izzy Felt Club backup here…"></textarea></label><p class="drawer-note">Importing replaces the plan saved in this browser.</p><button class="button primary full" id="importBackup" type="button">↙ Import this backup</button></section>

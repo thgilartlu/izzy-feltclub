@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "hard-offset-shadow",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-04T22:44:38.895Z",
+        "reason": "Agent: User requested the Y2K visual direction; the block shadow is the deliberate paper sticker and utility dialog depth treatment."
+      }
+    ]
+  }
+}
