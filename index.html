@@ -36,7 +36,7 @@
       </nav>
       <section class="view" id="calcView" role="tabpanel" aria-labelledby="calcTab">
         <div class="shape-panel">
-          <div><h2>Pattern sizes</h2><p>Base and hat use cut dimensions. Ruffles and extras use the shape lengths below.</p><div class="universal-allowances"><span>Ruffle collar <b>10 cm</b></span><span>Hat triangle <b>5 × 7 cm</b></span></div></div>
+          <div><h2>Pattern sizes</h2><p>Set your usual ruffle and tape lengths for each shape.</p></div>
           <div class="shape-fields">
             <label><b><span class="shape-icon circle" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></span> CIRCLE <small>Base 12 × 12 cm</small></b><span class="unit"><input type="number" min="0" step="0.1" value="43" placeholder="cm" data-shape="circle" aria-label="Circle ruffle and tape length in centimetres"><i>cm</i></span></label>
             <label><b><span class="shape-icon heart" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-8.2-4.7-8.2-11A4.8 4.8 0 0 1 12 7.4 4.8 4.8 0 0 1 20.2 10C20.2 16.3 12 21 12 21Z"/></svg></span> HEART <small>Base 13.5 × 14 cm</small></b><span class="unit"><input type="number" min="0" step="0.1" value="50" placeholder="cm" data-shape="heart" aria-label="Heart ruffle and tape length in centimetres"><i>cm</i></span></label>
@@ -47,10 +47,9 @@
           <div><h2>Your make list <span class="count" id="toyCountBadge">0</span></h2></div>
           <div class="actions"><button class="button primary" id="addToy" type="button">＋ Add soft toy</button></div>
         </div>
-        <p class="notice" id="shapeNotice" hidden>✳ Set the selected shape’s ruffle and tape length above to finish those estimates.</p>
-        <div class="table-box" id="toyTableBox"><table><thead><tr><th>Soft toy</th><th>Qty</th><th>Shape</th><th>Base felt</th><th>Hat felt</th><th>Ruffles &amp; collar</th><th>Tape extras</th><th>Felt bounds</th><th>Ruffles used</th><th>Tape used</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="toyRows"></tbody></table></div>
+        <p class="notice" id="shapeNotice" hidden>✳ Set the missing shape lengths above to complete your shopping list.</p>
+        <div class="table-box" id="toyTableBox"><table><thead><tr><th>Soft toy</th><th>Qty</th><th>Shape</th><th>Base felt</th><th>Hat felt</th><th>Ruffles &amp; collar</th><th>Tape extras</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="toyRows"></tbody></table></div>
         <div class="empty" id="toyEmpty" hidden><span>✳</span><h3>Your make list is ready</h3><p>Add a soft toy, then choose its shape and colour placements.</p><button class="button secondary" type="button" data-add-first>Add a soft toy</button></div>
-        <p class="footnote">ⓘ Felt is planned in rectangular pattern bounds; actual shapes may nest more tightly. Ruffles and tape use the selected shape length; each collar uses 10 cm.</p>
       </section>
       <section class="view stock-view" id="stockView" role="tabpanel" aria-labelledby="stockTab" hidden>
         <div class="section-head stock-title"><div><h2>Your materials shelf <span class="count" id="colourCount">0</span></h2><p>Keep Ruffles, Felt and Tape stock together with their planned use.</p></div></div>
@@ -64,6 +63,11 @@
           <div><span data-category-label="committed">COMMITTED</span><b id="categoryCommitted">0 cm</b></div>
           <div><span data-category-label="remaining">REMAINING</span><b id="categoryRemaining">0 cm</b></div>
         </div>
+        <section class="shopping-panel" aria-labelledby="shoppingListHeading">
+          <div class="shopping-heading"><div><h3 id="shoppingListHeading">Shopping list</h3><p>What the current plan needs beyond your stock.</p></div><span aria-hidden="true">✦</span></div>
+          <ul id="shoppingList" class="shopping-list" aria-live="polite"><li class="shopping-empty">Your current stock covers the plan.</li></ul>
+          <p class="shopping-note" id="shoppingListNote"></p>
+        </section>
         <form class="add-colour" id="addColourForm">
           <label class="field category-field"><span>Category</span><select id="newColourCategory"><option value="ruffles">Ruffles</option><option value="felt">Felt</option><option value="tape">Tape</option></select></label>
           <label class="field name-field"><span>Colour name</span><input id="newColourName" maxlength="50" placeholder="e.g. Bubblegum pink" required autocomplete="off"></label>
@@ -106,8 +110,24 @@
     <label id="materialSearchLabel" for="materialSearch"></label>
     <input id="materialSearch" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="materialResults" placeholder="Type a colour…" autocomplete="off" spellcheck="false" autofocus>
     <div id="materialResults" role="listbox" aria-labelledby="materialSearchLabel" tabindex="-1"></div>
+    <button class="material-add-stock" id="addMaterialFromSearch" type="button" hidden></button>
     <p id="materialStatus" role="status"></p>
   </div>
+  <dialog class="new-material-dialog" id="newMaterialDialog" aria-labelledby="newMaterialHeading">
+    <div class="dialog-head"><div><h2 id="newMaterialHeading">Add a stock colour</h2><p class="drawer-note">Add it to <b id="newMaterialCategoryName">Felt</b> stock and use it on this toy.</p></div><button class="close" id="closeNewMaterial" type="button" aria-label="Close">×</button></div>
+    <form id="newMaterialForm">
+      <input id="newMaterialCategory" type="hidden" value="felt">
+      <label class="field"><span>Colour name</span><input id="newMaterialName" maxlength="50" autocomplete="off" required></label>
+      <div class="new-material-stock-fields">
+        <label class="field" data-new-linear><span>Stock length</span><span class="unit"><input id="newMaterialStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
+        <label class="field" data-new-felt hidden><span>Strip width</span><span class="unit"><input id="newMaterialWidth" type="number" min="0.1" step="0.1" value="20" required disabled><i>cm</i></span></label>
+        <label class="field" data-new-felt hidden><span>Strip length</span><span class="unit"><input id="newMaterialLength" type="number" min="0" step="0.1" value="0" required disabled><i>cm</i></span></label>
+      </div>
+      <label class="field new-material-swatch"><span>Colour swatch</span><input id="newMaterialHex" type="color" value="#ff83c7" aria-label="Colour swatch"></label>
+      <p class="form-message" id="newMaterialMessage" role="status" aria-live="polite"></p>
+      <div class="new-material-actions"><button class="button secondary" id="cancelNewMaterial" type="button">Cancel</button><button class="button primary" type="submit">Add and select colour</button></div>
+    </form>
+  </dialog>
   <canvas id="cursorSparkles" aria-hidden="true"></canvas>
   <dialog class="cut-layout-dialog" id="cutLayoutDialog" aria-labelledby="cutLayoutTitle">
     <div class="dialog-head"><div><h2 id="cutLayoutTitle">Felt cut layout</h2><p class="drawer-note" id="cutLayoutSubtitle"></p></div><button class="close" id="closeCutLayout" type="button" aria-label="Close cut layout">×</button></div>
