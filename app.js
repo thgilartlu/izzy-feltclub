@@ -300,7 +300,7 @@
         }
         const candidateBottom = rotationBest && rotationBest.y + rotationBest.mask.rows + rotationBest.mask.marginBottom;
         const bestBottom = best && best.y + best.mask.rows + best.mask.marginBottom;
-        if (rotationBest && (!best || rotationBest.y < best.y || (rotationBest.y === best.y && (candidateBottom < bestBottom || (candidateBottom === bestBottom && rotationBest.x < best.x)))) best = rotationBest;
+        if (rotationBest && (!best || rotationBest.y < best.y || (rotationBest.y === best.y && (candidateBottom < bestBottom || (candidateBottom === bestBottom && rotationBest.x < best.x))))) best = rotationBest;
       }
       if (!best) continue;
       const { x, y, mask } = best;
