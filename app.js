@@ -92,7 +92,26 @@
     }
   }
   const findColor = (colorId, category) => state.colors.find((color) => color.id === colorId && (!category || color.category === category));
-  const optionsFor = (category, selectedId) => '<option value="">Choose</option>' + state.colors.filter((color) => color.category === category).map((color) => '<option value="' + escape(color.id) + '"' + (selectedId === color.id ? " selected" : "") + ">" + escape(color.name) + "</option>").join("");
+  const MATERIAL_FIELDS = {
+    baseFelt: { category: "felt", label: "Base felt" },
+    hatFelt: { category: "felt", label: "Hat felt" },
+    ruffles: { category: "ruffles", label: "Ruffle", repeat: true },
+    collar: { category: "ruffles", label: "Ruffle collar" },
+    extras: { category: "tape", label: "Tape", repeat: true }
+  };
+  const swatch = (color) => '<span class="swatch" aria-hidden="true" style="--swatch:' + escape(color.hex) + '"></span>';
+
+  function materialButton(toy, field, index) {
+    const { category, label, repeat } = MATERIAL_FIELDS[field];
+    const color = findColor(repeat ? toy[field][index] : toy[field], category);
+    const adding = repeat && index === undefined;
+    const icon = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
+    const action = color ? label + (repeat ? " " + (index + 1) : "") + ": " + color.name : "Add " + label.toLowerCase();
+    return '<button class="material-trigger' + (color ? " has-material" : "") + '" type="button" data-material="' + field + '"' +
+      (index === undefined ? "" : ' data-index="' + index + '"') +
+      ' aria-label="' + escape(action) + '" aria-expanded="false" popovertarget="materialPicker">' +
+      (color ? swatch(color) + '<span class="material-name">' + escape(color.name) + '</span>' : icon + (adding || field === "collar" ? escape(label) : "")) + '</button>';
+  }
   const shapeSvg = (shape) => {
     if (shape === "heart") return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.2-4.7-8.2-11A4.8 4.8 0 0 1 12 7.4 4.8 4.8 0 0 1 20.2 10C20.2 16.3 12 21 12 21Z"/></svg>';
     if (shape === "star") return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.8 6.4 7 .7-5.3 4.6 1.6 7-6.1-3.7-6.1 3.7 1.6-7-5.3-4.6 7-.7Z"/></svg>';
@@ -113,13 +132,14 @@
     }).join("") + "</div>";
   }
 
-  function renderRuffles(toy) {
-    const entries = toy.ruffles.map((colorId, index) => '<div class="material-entry"><select data-field="ruffle" data-index="' + index + '" aria-label="Ruffle colour ' + (index + 1) + '">' + optionsFor("ruffles", colorId) + '</select><button class="entry-remove" type="button" data-remove-ruffle data-index="' + index + '" aria-label="Remove ruffle ' + (index + 1) + '">×</button></div>').join("");
-    return '<div class="repeat-list"><div class="repeat-items">' + (entries || '<span class="inline-hint">No ruffles added</span>') + '</div><button class="add-inline" type="button" data-add-ruffle>＋ Add ruffle</button><label class="collar-field"><span>Ruffle collar · 10 cm</span><select data-field="collar" aria-label="Ruffle collar colour">' + optionsFor("ruffles", toy.collar) + "</select></label></div>";
-  }
-  function renderExtras(toy) {
-    const entries = toy.extras.map((colorId, index) => '<div class="material-entry"><select data-field="extra" data-index="' + index + '" aria-label="Tape extra ' + (index + 1) + '">' + optionsFor("tape", colorId) + '</select><button class="entry-remove" type="button" data-remove-extra data-index="' + index + '" aria-label="Remove tape extra ' + (index + 1) + '">×</button></div>').join("");
-    return '<div class="repeat-list"><div class="repeat-items">' + (entries || '<span class="inline-hint">No tape extras added</span>') + '</div><button class="add-inline" type="button" data-add-extra>＋ Add tape</button><small class="inline-hint">Selected shape length per extra</small></div>';
+  function renderMaterials(toy, field) {
+    const { label } = MATERIAL_FIELDS[field];
+    const entries = toy[field].map((colorId, index) => '<div class="material-entry">' + materialButton(toy, field, index) +
+      '<button class="entry-remove" type="button" data-remove-material="' + field + '" data-index="' + index + '" aria-label="Remove ' +
+      label.toLowerCase() + ' ' + (index + 1) + '">×</button></div>').join("");
+    const collar = field === "ruffles" ? '<div class="collar-field">' +
+      (toy.collar ? '<span>Ruffle collar</span>' : "") + materialButton(toy, "collar") + '</div>' : "";
+    return '<div class="repeat-list">' + entries + materialButton(toy, field) + collar + '</div>';
   }
 
   function addCount(map, key, amount) { map.set(key, (map.get(key) || 0) + amount); }
@@ -307,15 +327,16 @@
   }
 
   function renderToys() {
+    if (materialPicker.matches(":popover-open")) materialPicker.hidePopover();
     toyRows.innerHTML = state.toys.map((toy) => {
       return '<tr data-toy="' + escape(toy.id) + '">' +
         '<td data-label="Soft toy" data-col="name"><label class="sr" for="name-' + escape(toy.id) + '">Soft toy name</label><input id="name-' + escape(toy.id) + '" data-field="name" maxlength="80" placeholder="e.g. Red Cat" value="' + escape(toy.name) + '"></td>' +
         '<td data-label="Quantity" data-col="qty"><label class="sr" for="qty-' + escape(toy.id) + '">Quantity</label><input id="qty-' + escape(toy.id) + '" type="number" min="1" step="1" inputmode="numeric" value="' + escape(toy.quantity) + '" data-field="qty"></td>' +
         '<td data-label="Shape" data-col="shape">' + shapeButtons(toy) + '</td>' +
-        '<td data-label="Base felt" data-col="base"><label class="sr">Base felt colour</label><select data-field="base-felt" aria-label="Base felt colour">' + optionsFor("felt", toy.baseFelt) + '</select></td>' +
-        '<td data-label="Hat felt" data-col="hat"><label class="sr">Hat felt colour</label><select data-field="hat-felt" aria-label="Hat felt colour">' + optionsFor("felt", toy.hatFelt) + '</select><small class="cell-note">Triangle · 5 × 7 cm</small></td>' +
-        '<td data-label="Ruffles &amp; collar" data-col="ruffles">' + renderRuffles(toy) + '</td>' +
-        '<td data-label="Tape extras" data-col="extras">' + renderExtras(toy) + '</td>' +
+        '<td data-label="Base felt" data-col="base">' + materialButton(toy, "baseFelt") + '</td>' +
+        '<td data-label="Hat felt" data-col="hat">' + materialButton(toy, "hatFelt") + '</td>' +
+        '<td data-label="Ruffles &amp; collar" data-col="ruffles">' + renderMaterials(toy, "ruffles") + '</td>' +
+        '<td data-label="Tape extras" data-col="extras">' + renderMaterials(toy, "extras") + '</td>' +
         '<td data-label="Felt bounds" data-col="felt-use"><div class="usage"><span data-use="felt">0 cm² / toy</span><small data-total="felt">0 cm² total</small></div></td>' +
         '<td data-label="Ruffles used" data-col="ruffle-use"><div class="usage"><span data-use="ruffles">0 cm / toy</span><small data-total="ruffles">0 cm total</small></div></td>' +
         '<td data-label="Tape used" data-col="tape-use"><div class="usage"><span data-use="tape">0 cm / toy</span><small data-total="tape">0 cm total</small></div></td>' +
@@ -336,8 +357,7 @@
     Object.entries(heads).forEach(([key, value]) => { const el = $('[data-stock-heading="' + key + '"]'); if (el) el.textContent = value; });
     stockRows.setAttribute("aria-labelledby", activeStockCategory + "StockTab");
     stockRows.innerHTML = current.map((color) => {
-      const swatch = '<span class="swatch" style="--swatch:' + escape(color.hex) + '"></span>';
-      const title = '<div class="stock-colour">' + swatch + '<div><span class="stock-name">' + escape(color.name) + '</span><small class="stock-meta" data-placements>No planned use</small></div></div>';
+      const title = '<div class="stock-colour">' + swatch(color) + '<div><span class="stock-name">' + escape(color.name) + '</span><small class="stock-meta" data-placements>No planned use</small></div></div>';
       if (felt) return '<div class="stock-row felt-stock-row" data-stock="' + escape(color.id) + '">' + title +
         '<div class="felt-dimensions"><label><span class="dimension-label">Width</span><input type="number" min="0.1" step="0.1" value="' + escape(color.widthCm) + '" data-stock-width aria-label="Strip width for ' + escape(color.name) + ' in centimetres"><i>cm ×</i></label><label><span class="dimension-label">Length</span><input type="number" min="0" step="0.1" value="' + escape(color.lengthCm) + '" data-stock-length aria-label="Strip length for ' + escape(color.name) + ' in centimetres"><small>cm</small></label></div>' +
         '<div class="amount" data-label="Patterns"><span data-committed>0 cuts</span><small data-pattern-note>planned</small></div>' +
@@ -411,8 +431,8 @@
       const use = totals.rows.get(row.dataset.toy);
       if (!use) return;
       const feltUse = $('[data-use="felt"]', row);
-      feltUse.textContent = cm(use.felt) + " cm² bounds / toy";
-      $('[data-total="felt"]', row).textContent = cm(use.feltTotal) + " cm² bounds total";
+      feltUse.textContent = cm(use.felt) + " cm² / toy";
+      $('[data-total="felt"]', row).textContent = cm(use.feltTotal) + " cm² total";
       const ruffleUse = $('[data-use="ruffles"]', row);
       ruffleUse.textContent = use.shapeMissing ? "Set shape cm" : cm(use.ruffles) + " cm / toy";
       $('[data-total="ruffles"]', row).textContent = use.shapeMissing ? "Not fully counted" : cm(use.rufflesTotal) + " cm total";
@@ -503,20 +523,119 @@
       }
     }
   });
-  document.addEventListener("change", (event) => {
-    const target = event.target;
-    if (target.matches("[data-field=base-felt],[data-field=hat-felt],[data-field=ruffle],[data-field=collar],[data-field=extra]")) {
-      const toy = state.toys.find((item) => item.id === target.closest("[data-toy]").dataset.toy);
-      if (!toy) return;
-      if (target.dataset.field === "base-felt") toy.baseFelt = target.value;
-      else if (target.dataset.field === "hat-felt") toy.hatFelt = target.value;
-      else if (target.dataset.field === "collar") toy.collar = target.value;
-      else if (target.dataset.field === "ruffle") toy.ruffles[Number(target.dataset.index)] = target.value;
-      else toy.extras[Number(target.dataset.index)] = target.value;
-      updateTotals(); save(); return;
-    }
-    if (target.matches("#newColourCategory")) { syncStockForm(); return; }
+  const materialPicker = $("#materialPicker");
+  const materialSearch = $("#materialSearch");
+  const materialResults = $("#materialResults");
+  let materialTrigger;
+  let resultChoices = [];
+  let activeResult = -1;
+
+  function positionMaterialPicker() {
+    if (!materialTrigger || !materialPicker.matches(":popover-open")) return;
+    const anchor = materialTrigger.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const left = viewport?.offsetLeft ?? 0;
+    const top = viewport?.offsetTop ?? 0;
+    const width = viewport?.width ?? document.documentElement.clientWidth;
+    const height = viewport?.height ?? document.documentElement.clientHeight;
+    const bottomEdge = Math.max(top + 8, anchor.bottom + 5);
+    const topEdge = Math.min(top + height - 8, anchor.top - 5);
+    const below = top + height - bottomEdge - 8;
+    const above = topEdge - top - 8;
+    const placeAbove = below < 275 && above > below;
+    materialPicker.style.maxHeight = Math.max(0, placeAbove ? above : below) + "px";
+    materialPicker.style.left = Math.max(left + 8, Math.min(anchor.left, left + width - materialPicker.offsetWidth - 8)) + "px";
+    materialPicker.style.top = (placeAbove ? topEdge - materialPicker.offsetHeight : bottomEdge) + "px";
+  }
+
+  function showMaterialResults() {
+    const { category, repeat } = MATERIAL_FIELDS[materialTrigger.dataset.material];
+    const query = materialSearch.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const stock = state.colors.filter((color) => color.category === category);
+    const matches = stock.filter((color) => query.every((word) => color.name.toLocaleLowerCase().includes(word)));
+    resultChoices = matches.slice(0, 8);
+    if (!query.length && !repeat && materialTrigger.classList.contains("has-material")) resultChoices.unshift(null);
+    materialResults.innerHTML = resultChoices.map((color, index) =>
+      '<div class="material-option" role="option" aria-selected="false" id="material-option-' + index + '" data-result="' + index + '">' +
+      (color ? swatch(color) + '<span>' + escape(color.name) + '</span>' : 'Clear selection') + '</div>'
+    ).join("");
+    materialResults.hidden = !resultChoices.length;
+    activeResult = -1;
+    materialSearch.removeAttribute("aria-activedescendant");
+    $("#materialStatus").textContent = !stock.length ? "Add " + CATEGORY_LABELS[category].toLowerCase() + " colours in Stock first." :
+      !matches.length ? "No colours match." : matches.length > 8 ? "Showing 8 of " + matches.length + ". Keep typing to narrow results." : "";
+    positionMaterialPicker();
+  }
+
+  function openMaterialPicker(trigger) {
+    if (materialPicker.matches(":popover-open")) materialPicker.hidePopover();
+    materialTrigger = trigger;
+    trigger.setAttribute("aria-expanded", "true");
+    const { label } = MATERIAL_FIELDS[trigger.dataset.material];
+    $("#materialSearchLabel").textContent = label + " colour";
+    materialSearch.value = "";
+    showMaterialResults();
+    materialPicker.showPopover({ source: trigger });
+    positionMaterialPicker();
+    materialSearch.focus({ preventScroll: true });
+  }
+
+  function chooseMaterial(resultIndex) {
+    const row = materialTrigger.closest("[data-toy]");
+    const toy = state.toys.find((item) => item.id === row.dataset.toy);
+    const { material: field, index } = materialTrigger.dataset;
+    const value = resultChoices[resultIndex]?.id ?? "";
+    const repeat = MATERIAL_FIELDS[field].repeat;
+    const newIndex = repeat && index === undefined ? toy[field].length : index;
+    if (repeat) toy[field][Number(newIndex)] = value;
+    else toy[field] = value;
+    renderToys();
+    save();
+    const selector = '[data-material="' + field + '"]' + (repeat ? '[data-index="' + newIndex + '"]' : "");
+    $('[data-toy="' + CSS.escape(toy.id) + '"] ' + selector)?.focus();
+  }
+
+  materialPicker.addEventListener("beforetoggle", (event) => {
+    if (event.newState === "closed") materialTrigger?.setAttribute("aria-expanded", "false");
   });
+  materialPicker.addEventListener("focusout", (event) => {
+    if (materialPicker.matches(":popover-open") && event.relatedTarget && !materialPicker.contains(event.relatedTarget)) {
+      materialPicker.hidePopover();
+    }
+  });
+  materialSearch.addEventListener("input", showMaterialResults);
+  materialSearch.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      materialPicker.hidePopover();
+      materialTrigger.focus();
+      return;
+    }
+    if (!resultChoices.length) return;
+    if (event.key === "Enter" && (activeResult >= 0 || resultChoices.length === 1)) {
+      event.preventDefault();
+      chooseMaterial(Math.max(0, activeResult));
+    }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const last = resultChoices.length - 1;
+    activeResult = event.key === "ArrowDown" ? (activeResult === last ? 0 : activeResult + 1) :
+      (activeResult <= 0 ? last : activeResult - 1);
+    const option = materialResults.children[activeResult];
+    Array.from(materialResults.children).forEach((item) => item.setAttribute("aria-selected", String(item === option)));
+    materialSearch.setAttribute("aria-activedescendant", option.id);
+    option.scrollIntoView({ block: "nearest" });
+  });
+  materialResults.addEventListener("mousedown", (event) => event.preventDefault());
+  materialResults.addEventListener("click", (event) => {
+    const option = event.target.closest("[data-result]");
+    if (option) chooseMaterial(Number(option.dataset.result));
+  });
+  window.addEventListener("scroll", positionMaterialPicker, { capture: true, passive: true });
+  window.addEventListener("resize", positionMaterialPicker);
+  window.visualViewport?.addEventListener("resize", positionMaterialPicker);
+  window.visualViewport?.addEventListener("scroll", positionMaterialPicker);
 
   function animateShape(button) {
     button.classList.remove("bursting");
@@ -548,26 +667,44 @@
     const width = Number(color.widthCm), length = Number(color.lengthCm);
     if (!(width > 0 && length > 0)) return '<p class="diagram-empty">Enter a strip width and length to create a cut layout.</p>';
     const material = escape(color.hex);
+    const [red, green, blue] = color.hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16));
+    const boundsInk = .299 * red + .587 * green + .114 * blue > 140 ? "#302e3e" : "#fffefa";
     const cuts = layout.placed.map((item) => {
       const shape = item.item.shape;
       const original = shape === "hat" ? HAT_BOUNDS : BASE_BOUNDS[shape];
       const transform = item.rotated ? ' transform="translate(' + original.height + ',0) rotate(90)"' : "";
       const label = shape === "hat" ? "HAT" : shape.toUpperCase();
-      return '<g><rect x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" rx="0.35" fill="#fffefa" stroke="#302e3e" stroke-width="0.12" stroke-dasharray="0.5 0.35"/><svg x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" viewBox="0 0 ' + item.width + ' ' + item.height + '" preserveAspectRatio="none"><g' + transform + '>' + patternSvg(shape) + '</g></svg><text x="' + (item.x + item.width / 2) + '" y="' + (item.y + item.height / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="1.05" font-weight="700" fill="#302e3e">' + label + '</text></g>';
+      return '<g><rect x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" rx="0.35" fill="none" stroke="' + boundsInk + '" stroke-width="0.12" stroke-dasharray="0.5 0.35"/><svg x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" viewBox="0 0 ' + item.width + ' ' + item.height + '" preserveAspectRatio="none"><g' + transform + '>' + patternSvg(shape) + '</g></svg><text x="' + (item.x + item.width / 2) + '" y="' + (item.y + item.height / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="1.05" font-weight="700" fill="#302e3e">' + label + '</text></g>';
     }).join("");
     const remaining = Math.max(0, length - layout.usedLength);
-    const leftover = remaining > 0.1 ? '<text x="' + (width / 2) + '" y="' + (layout.usedLength + remaining / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="1.3" fill="#615e72">Unused strip</text>' : "";
-    return '<svg class="cut-svg" role="img" aria-label="Cut layout with ' + layout.placed.length + ' patterns on a ' + cm(width) + ' by ' + cm(length) + ' centimetre strip" viewBox="0 0 ' + width + ' ' + length + '"><rect x="0" y="0" width="' + width + '" height="' + length + '" fill="#f2f0fa" stroke="#302e3e" stroke-width="0.18"/><g fill="' + material + '" fill-opacity=".82" stroke="#302e3e" stroke-width=".18" stroke-linejoin="round">' + cuts + '</g>' + leftover + '</svg>';
+    const leftover = remaining > 0.1 ? '<text x="' + (width / 2) + '" y="' + (layout.usedLength + remaining / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="' + Math.min(1.3, width / 9, remaining / 1.5) + '" fill="#302e3e" stroke="#fffefa" stroke-width=".2" paint-order="stroke">Unused strip</text>' : "";
+    return '<div class="cut-fabric" style="--fabric-colour:' + material + '"><div class="cut-fabric-surface"><svg class="cut-svg" role="img" aria-label="Cut layout with ' + layout.placed.length + ' patterns on a ' + cm(width) + ' by ' + cm(length) + ' centimetre strip" viewBox="0 0 ' + width + ' ' + length + '"><g fill="#fffefa" fill-opacity=".26" stroke="#302e3e" stroke-width=".18" stroke-linejoin="round">' + cuts + '</g>' + leftover + '</svg></div></div>';
   }
+
+  const cutDiagram = $("#cutDiagram");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  cutDiagram.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || reduceMotion.matches) return;
+    const fabric = event.target.closest(".cut-fabric");
+    if (!fabric) return;
+    const { left, top, width } = fabric.getBoundingClientRect();
+    const across = Math.max(0, Math.min(1, (event.clientX - left) / width));
+    fabric.style.setProperty("--fabric-x", across * 100 + "%");
+    fabric.style.setProperty("--fabric-y", event.clientY - top + "px");
+    fabric.style.setProperty("--fabric-tilt", (across - .5) * 8 + "deg");
+    fabric.classList.add("is-moving");
+  });
+  cutDiagram.addEventListener("pointerout", (event) => {
+    const fabric = event.target.closest(".cut-fabric");
+    if (fabric && !fabric.contains(event.relatedTarget)) fabric.classList.remove("is-moving");
+  });
 
   document.addEventListener("click", (event) => {
     const target = event.target;
     const categoryButton = target.closest("[data-stock-category]");
     const shapeButton = target.closest("[data-shape-choice]");
-    const addRuffle = target.closest("[data-add-ruffle]");
-    const removeRuffle = target.closest("[data-remove-ruffle]");
-    const addExtra = target.closest("[data-add-extra]");
-    const removeExtra = target.closest("[data-remove-extra]");
+    const materialButton = target.closest("[data-material]");
+    const removeMaterial = target.closest("[data-remove-material]");
     const removeToy = target.closest("[data-remove-toy]");
     const removeStock = target.closest("[data-remove-stock]");
     const openLayout = target.closest("[data-open-layout]");
@@ -580,17 +717,20 @@
       row.querySelectorAll("[data-shape-choice]").forEach((button) => button.setAttribute("aria-pressed", String(button === shapeButton)));
       animateShape(shapeButton); updateTotals(); save(); return;
     }
-    if (addRuffle || removeRuffle || addExtra || removeExtra) {
+    if (materialButton) {
+      event.preventDefault();
+      if (materialButton.getAttribute("aria-expanded") === "true") materialPicker.hidePopover();
+      else openMaterialPicker(materialButton);
+      return;
+    }
+    if (removeMaterial) {
       const row = target.closest("[data-toy]");
       const toy = row && state.toys.find((item) => item.id === row.dataset.toy);
       if (!toy) return;
-      let focusSelector = "";
-      if (addRuffle) { toy.ruffles.push(""); focusSelector = '[data-field="ruffle"][data-index="' + (toy.ruffles.length - 1) + '"]'; }
-      if (removeRuffle) toy.ruffles.splice(Number(removeRuffle.dataset.index), 1);
-      if (addExtra) { toy.extras.push(""); focusSelector = '[data-field="extra"][data-index="' + (toy.extras.length - 1) + '"]'; }
-      if (removeExtra) toy.extras.splice(Number(removeExtra.dataset.index), 1);
+      const field = removeMaterial.dataset.removeMaterial;
+      toy[field].splice(Number(removeMaterial.dataset.index), 1);
       renderToys(); save();
-      if (focusSelector) $('[data-toy="' + CSS.escape(toy.id) + '"] ' + focusSelector)?.focus();
+      $('[data-toy="' + CSS.escape(toy.id) + '"] [data-material="' + field + '"]:not([data-index])')?.focus();
       return;
     }
     if (removeToy) {
@@ -678,7 +818,11 @@
   $("#closeConverter").addEventListener("click", () => drawer.close());
   drawer.addEventListener("close", () => { drawer.classList.remove("visible"); $("#openConverter").setAttribute("aria-expanded", "false"); $("#openConverter").focus(); });
   $("#closeCutLayout").addEventListener("click", () => $("#cutLayoutDialog").close());
-  $("#cutLayoutDialog").addEventListener("close", () => { const colorId = $("#cutLayoutDialog").dataset.returnFocus; if (colorId) $('[data-stock="' + CSS.escape(colorId) + '"] [data-open-layout]')?.focus(); });
+  $("#cutLayoutDialog").addEventListener("close", (event) => {
+    cutDiagram.replaceChildren();
+    const colorId = event.currentTarget.dataset.returnFocus;
+    if (colorId) $('[data-stock="' + CSS.escape(colorId) + '"] [data-open-layout]')?.focus();
+  });
   function rounded(value) { return String(Math.round((value + Number.EPSILON) * 100) / 100); }
   $("#yardsInput").addEventListener("input", (event) => { $("#cmInput").value = event.target.value === "" ? "" : rounded(Number(event.target.value) * 91.44); });
   $("#cmInput").addEventListener("input", (event) => { $("#yardsInput").value = event.target.value === "" ? "" : rounded(Number(event.target.value) / 91.44); });

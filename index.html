@@ -102,6 +102,12 @@
     <section id="importPane" role="tabpanel" hidden><label class="field"><span>Paste backup text</span><textarea id="importText" spellcheck="false" placeholder="Paste an Izzy Felt Club backup here…"></textarea></label><p class="drawer-note">Importing replaces the plan saved in this browser.</p><button class="button primary full" id="importBackup" type="button">↙ Import this backup</button></section>
     <p class="form-message" id="backupMessage" role="status" aria-live="polite"></p>
   </dialog>
+  <div class="material-picker" id="materialPicker" popover aria-labelledby="materialSearchLabel">
+    <label id="materialSearchLabel" for="materialSearch"></label>
+    <input id="materialSearch" type="text" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="materialResults" placeholder="Type a colour…" autocomplete="off" spellcheck="false" autofocus>
+    <div id="materialResults" role="listbox" aria-labelledby="materialSearchLabel" tabindex="-1"></div>
+    <p id="materialStatus" role="status"></p>
+  </div>
   <dialog class="cut-layout-dialog" id="cutLayoutDialog" aria-labelledby="cutLayoutTitle">
     <div class="dialog-head"><div><h2 id="cutLayoutTitle">Felt cut layout</h2><p class="drawer-note" id="cutLayoutSubtitle"></p></div><button class="close" id="closeCutLayout" type="button" aria-label="Close cut layout">×</button></div>
     <div class="cut-layout-summary"><div><span>Patterns fit</span><b id="cutFit">0 / 0</b></div><div><span>Length used</span><b id="cutLengthUsed">0 cm</b></div><div><span>Length left</span><b id="cutLengthLeft">0 cm</b></div></div>
