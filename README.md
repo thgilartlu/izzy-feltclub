@@ -4,7 +4,7 @@ A client-side felt toy materials planner made with plain HTML, CSS and JavaScrip
 
 ## Using the planner
 
-Add stock under Ruffles, Felt or Tape. Ruffles and Tape are tracked in linear centimetres. Felt is tracked as a strip width and length, such as 20 × 60 cm. A felt colour's cut layout nests the actual circle, heart, star and triangle outlines, tries quarter turns, and estimates how many fit. Adjust its clearance tolerance from the default 1 cm; the value is saved with the plan and updates the shopping estimate. Estimates are approximate because real cutting curves and clearances vary. Felt can be added with width and length both set to zero when none is on hand.
+Add stock under Ruffles, Felt or Tape. Ruffles and Tape are tracked in linear centimetres. Felt uses roll length and across-roll width, shown left to right in the cut layout. A felt colour's layout nests actual circle, heart, star and triangle outlines, tries quarter turns, and draws a straight cutoff at the unused roll. Adjust clearance tolerance from the default 1 cm; the value is saved with the plan and updates the shopping estimate. Estimates are approximate because real cutting curves and clearances vary. Felt can be added with both dimensions set to zero when none is on hand.
 
 Each toy has a name, quantity, one shape, one optional base felt, one optional hat felt, any number of ruffle placements, one optional ruffle collar, and any number of tape extras. Base bounds are Circle 12 × 12 cm and Heart/Star 13.5 × 14 cm; the universal hat is a 5 × 7 cm triangle. The editable ruffle and tape lengths default to Circle 43 cm, Heart 50 cm and Star 57 cm. A collar uses 10 cm for every toy, regardless of shape.
 

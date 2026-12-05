@@ -39,8 +39,8 @@
         name: String(color.name).trim().slice(0, 50),
         category,
         stockCm: number(color.stockCm ?? color.stockAmount, 0),
-        widthCm: number(color.widthCm, 20),
-        lengthCm: number(color.lengthCm ?? (category === "felt" ? color.stockCm : 0), 0),
+        widthCm: number(color.widthCm, category === "felt" ? number(color.stockCm ?? color.stockAmount, 0) : 20),
+        lengthCm: number(color.lengthCm, category === "felt" ? 20 : 0),
         hex: /^#[0-9a-fA-F]{6}$/.test(color.hex || "") ? color.hex : "#ff83c7"
       };
       result.colors.push(normalized);
@@ -275,7 +275,7 @@
     const widthMask = (1n << BigInt(widthCells)) - 1n;
     const occupied = new Map();
     const placed = [];
-    let usedCells = 0;
+    let usedCrossCells = 0;
     for (const item of ordered) {
       let best = null;
       const rotations = item.shape === "circle" ? [0] : [0, 90, 180, 270];
@@ -284,10 +284,10 @@
         if (!maskCache.has(key)) maskCache.set(key, createShapeMask(item.shape, rotation, cellSize, tolerance));
         const mask = maskCache.get(key);
         if (mask.columns + mask.marginLeft + mask.marginRight > widthCells || mask.rows + mask.marginTop + mask.marginBottom > lengthCells) continue;
-        const lastY = Math.min(lengthCells - mask.rows - mask.marginBottom, usedCells + mask.marginTop);
+        const lastY = Math.min(lengthCells - mask.rows - mask.marginBottom, usedCrossCells + mask.marginTop);
         let rotationBest = null;
-        for (let y = mask.marginTop; y <= lastY && !rotationBest && (!best || y <= best.y); y += 1) {
-          for (let x = mask.marginLeft; x <= widthCells - mask.columns - mask.marginRight; x += 1) {
+        for (let x = mask.marginLeft; x <= widthCells - mask.columns - mask.marginRight && !rotationBest; x += 1) {
+          for (let y = mask.marginTop; y <= lastY; y += 1) {
             let overlaps = false;
             for (let row = 0; row < mask.rowBits.length; row += 1) {
               const globalY = y + row - mask.pad;
@@ -298,9 +298,13 @@
             if (!overlaps) { rotationBest = { x, y, mask, rotation, item }; break; }
           }
         }
-        const candidateBottom = rotationBest && rotationBest.y + rotationBest.mask.rows + rotationBest.mask.marginBottom;
-        const bestBottom = best && best.y + best.mask.rows + best.mask.marginBottom;
-        if (rotationBest && (!best || rotationBest.y < best.y || (rotationBest.y === best.y && (candidateBottom < bestBottom || (candidateBottom === bestBottom && rotationBest.x < best.x))))) best = rotationBest;
+        if (rotationBest) {
+          const candidateRight = rotationBest.x + rotationBest.mask.columns + rotationBest.mask.marginRight;
+          const candidateBottom = rotationBest.y + rotationBest.mask.rows + rotationBest.mask.marginBottom;
+          const bestRight = best ? best.x + best.mask.columns + best.mask.marginRight : Infinity;
+          const bestBottom = best ? best.y + best.mask.rows + best.mask.marginBottom : Infinity;
+          if (candidateRight < bestRight || (candidateRight === bestRight && candidateBottom < bestBottom)) best = rotationBest;
+        }
       }
       if (!best) continue;
       const { x, y, mask } = best;
@@ -310,10 +314,10 @@
         const bits = shiftedMaskRow(mask.rowBits[row], x - mask.pad, widthMask);
         if (bits) occupied.set(globalY, (occupied.get(globalY) || 0n) | bits);
       }
-      usedCells = Math.max(usedCells, y + mask.rows + mask.marginBottom);
-      placed.push({ x: x * cellSize, y: y * cellSize, width: mask.width, height: mask.height, clearanceBottom: mask.marginBottom * cellSize, rotation: best.rotation, rotated: best.rotation === 90 || best.rotation === 270, item });
+      usedCrossCells = Math.max(usedCrossCells, y + mask.rows + mask.marginBottom);
+      placed.push({ x: x * cellSize, y: y * cellSize, width: mask.width, height: mask.height, clearanceRight: mask.marginRight * cellSize, rotation: best.rotation, rotated: best.rotation === 90 || best.rotation === 270, item });
     }
-    const usedLength = placed.reduce((max, item) => Math.max(max, item.y + item.height + item.clearanceBottom), 0);
+    const usedLength = placed.reduce((max, item) => Math.max(max, item.x + item.width + item.clearanceRight), 0);
     return { placed, usedLength };
   }
 
@@ -343,9 +347,9 @@
     return { items, required };
   }
 
-  function estimateFeltLength(items, width, fullCount, tolerance = state.layoutToleranceCm) {
+  function estimateFeltLength(items, acrossWidth, fullCount, tolerance = state.layoutToleranceCm) {
     if (!items.length) return { estimatedLength: 0, requiredWidth: 0, estimateTruncated: fullCount > 0 };
-    const cellSize = Math.max(.5, width / 512);
+    const cellSize = Math.max(.5, acrossWidth / 512);
     const maskCache = new Map();
     const dimensionsByShape = new Map();
     const dimensionsFor = (shape) => {
@@ -356,20 +360,20 @@
         if (!maskCache.has(key)) maskCache.set(key, createShapeMask(shape, rotation, cellSize, tolerance));
         const mask = maskCache.get(key);
         return {
-          width: (mask.columns + mask.marginLeft + mask.marginRight) * cellSize,
-          height: (mask.rows + mask.marginTop + mask.marginBottom) * cellSize
+          rollLength: (mask.columns + mask.marginLeft + mask.marginRight) * cellSize,
+          acrossWidth: (mask.rows + mask.marginTop + mask.marginBottom) * cellSize
         };
       });
       dimensionsByShape.set(shape, dimensions);
       return dimensions;
     };
     const requiredWidth = items.reduce((maximum, item) => {
-      const minimum = Math.min(...dimensionsFor(item.shape).map((size) => Math.min(size.width, size.height)));
+      const minimum = Math.min(...dimensionsFor(item.shape).map((size) => size.acrossWidth));
       return Math.max(maximum, minimum);
     }, 0);
-    if (!(width > 0) || width + 1e-7 < requiredWidth) return { estimatedLength: null, requiredWidth, estimateTruncated: fullCount > items.length };
-    const upperBound = items.reduce((sum, item) => sum + Math.min(...dimensionsFor(item.shape).filter((size) => size.width <= width + 1e-7).map((size) => size.height)), 0);
-    const estimate = packBest(items, width, Math.max(upperBound, .1), fullCount, tolerance);
+    if (!(acrossWidth > 0) || acrossWidth + 1e-7 < requiredWidth) return { estimatedLength: null, requiredWidth, estimateTruncated: fullCount > items.length };
+    const upperBound = items.reduce((sum, item) => sum + Math.min(...dimensionsFor(item.shape).filter((size) => size.acrossWidth <= acrossWidth + 1e-7).map((size) => size.rollLength)), 0);
+    const estimate = packBest(items, Math.max(upperBound, .1), acrossWidth, fullCount, tolerance);
     const estimatedLength = estimate.placed.length === items.length ? estimate.usedLength : upperBound;
     return { estimatedLength, requiredWidth, estimateTruncated: fullCount > items.length };
   }
@@ -451,7 +455,7 @@
         const demand = demands.get(color.id) || { circle: 0, heart: 0, star: 0, hat: 0 };
         const built = buildItems(demand);
         const result = packBest(built.items, color.widthCm, color.lengthCm, built.required, state.layoutToleranceCm);
-        const estimate = estimateFeltLength(built.items, color.widthCm, built.required, state.layoutToleranceCm);
+        const estimate = estimateFeltLength(built.items, color.lengthCm, built.required, state.layoutToleranceCm);
         packingCache.set(color.id, { ...result, ...estimate, demand, color });
       });
       packingCacheKey = nextPackingKey;
@@ -492,14 +496,14 @@
     const current = state.colors.filter((color) => color.category === activeStockCategory);
     const felt = activeStockCategory === "felt";
     const heads = felt
-      ? { material: "Felt colour", onHand: "Strip size", committed: "Patterns", perPiece: "Fit", remaining: "Length left", status: "Cut plan" }
+      ? { material: "Felt colour", onHand: "Roll dimensions", committed: "Patterns", perPiece: "Fit", remaining: "Length left", status: "Cut plan" }
       : { material: "Colour / tape", onHand: "On hand", committed: "Committed", perPiece: "Per used toy", remaining: "Remaining", status: "Status" };
     Object.entries(heads).forEach(([key, value]) => { const el = $('[data-stock-heading="' + key + '"]'); if (el) el.textContent = value; });
     stockRows.setAttribute("aria-labelledby", activeStockCategory + "StockTab");
     stockRows.innerHTML = current.map((color) => {
       const title = '<div class="stock-colour">' + swatch(color) + '<div><span class="stock-name">' + escape(color.name) + '</span><small class="stock-meta" data-placements>No planned use</small></div></div>';
       if (felt) return '<div class="stock-row felt-stock-row" data-stock="' + escape(color.id) + '" style="--stock-color:' + escape(color.hex) + '">' + title +
-        '<div class="felt-dimensions"><label><span class="dimension-label">Width</span><input type="number" min="0" step="0.1" value="' + escape(color.widthCm) + '" data-stock-width aria-label="Strip width for ' + escape(color.name) + ' in centimetres"><i>cm ×</i></label><label><span class="dimension-label">Length</span><input type="number" min="0" step="0.1" value="' + escape(color.lengthCm) + '" data-stock-length aria-label="Strip length for ' + escape(color.name) + ' in centimetres"><small>cm</small></label></div>' +
+        '<div class="felt-dimensions"><label><span class="dimension-label">Along roll</span><input type="number" min="0" step="0.1" value="' + escape(color.widthCm) + '" data-stock-width aria-label="Felt length along roll for ' + escape(color.name) + ' in centimetres"><i>cm ×</i></label><label><span class="dimension-label">Across roll</span><input type="number" min="0" step="0.1" value="' + escape(color.lengthCm) + '" data-stock-length aria-label="Felt width across roll for ' + escape(color.name) + ' in centimetres"><small>cm</small></label></div>' +
         '<div class="amount" data-label="Patterns"><span data-committed>0 cuts</span><small data-pattern-note>planned</small></div>' +
         '<div class="amount" data-label="Fit"><span data-fit>0 / 0</span><small>fit from plan</small></div>' +
         '<div class="amount" data-label="Length left"><span data-remaining>0 cm</span><small>unused strip length</small></div>' +
@@ -580,7 +584,7 @@
       const usage = totals.colorTotals.get(color.id) || { total: 0, units: 0, placements: 0 };
       if (color.category === "felt") {
         const layout = totals.layouts.get(color.id) || { placed: [], required: 0, usedLength: 0 };
-        const left = Math.max(0, color.lengthCm - layout.usedLength);
+        const left = Math.max(0, color.widthCm - layout.usedLength);
         $("[data-committed]", row).textContent = layout.required + (layout.required === 1 ? " cut" : " cuts");
         $("[data-pattern-note]", row).textContent = cm(usage.total) + " cm² shape area";
         $("[data-fit]", row).textContent = (layout.truncated ? "≥" : "") + layout.placed.length + " / " + layout.required;
@@ -620,10 +624,10 @@
         hasFeltPlan = true;
         if (layout.estimatedLength == null) {
           feltNeedsWidth = true;
-          items.push({ color, detail: "Set strip width to at least " + cm(layout.requiredWidth) + " cm", blocked: true });
+          items.push({ color, detail: "Set width across the roll to at least " + cm(layout.requiredWidth) + " cm", blocked: true });
           return;
         }
-        const shortage = Math.max(0, layout.estimatedLength - color.lengthCm);
+        const shortage = Math.max(0, layout.estimatedLength - color.widthCm);
         feltEstimateTruncated = feltEstimateTruncated || layout.estimateTruncated;
         if (shortage > .01) items.push({ color, amount: shortage, detail: (layout.estimateTruncated ? "At least " : "Buy ") + cm(shortage) + " cm" });
         else if (layout.estimateTruncated) {
@@ -653,8 +657,8 @@
     }).join("") : '<li class="shopping-empty">Your current stock covers the plan.</li>';
     const notes = [];
     if (totals.uncosted) notes.push("Set any missing shape lengths to finish the tape and ruffle amounts.");
-    if (feltNeedsWidth) notes.push("Set a strip width wide enough for the shapes; felt estimates use the actual cut outlines when possible.");
-    else if (hasFeltPlan) notes.push("Felt length uses shape nesting and may vary with hand cutting.");
+    if (feltNeedsWidth) notes.push("Set the width across the roll wide enough for the shapes; felt estimates use the actual cut outlines when possible.");
+    else if (hasFeltPlan) notes.push("Roll length is estimated from the nested shapes and may vary with hand cutting.");
     if (feltEstimateTruncated) notes.push("Large felt plans show a minimum estimate for the first 500 cuts.");
     note.textContent = notes.join(" ");
   }
@@ -665,7 +669,7 @@
     const color = findColor(checkbox.dataset.buyMaterial);
     const amount = number(checkbox.dataset.buyAmount, 0);
     if (!color || amount <= 0) return;
-    if (color.category === "felt") color.lengthCm += amount;
+    if (color.category === "felt") color.widthCm += amount;
     else color.stockCm += amount;
     state.purchases[color.id] = { amount: (state.purchases[color.id]?.amount || 0) + amount };
     $("#shoppingListStatus").textContent = "Added " + cm(amount) + " cm to " + color.name + " stock.";
@@ -701,7 +705,32 @@
     $("#calcTab").setAttribute("aria-selected", String(calc)); $("#stockTab").setAttribute("aria-selected", String(!calc));
     $("#calcTab").tabIndex = calc ? 0 : -1; $("#stockTab").tabIndex = calc ? -1 : 0;
   }
-  $$('[data-view]').forEach((button) => button.addEventListener("click", () => setView(button.dataset.view)));
+  const plannerDock = $("#plannerDock");
+  const dockItems = $$(".dock-tab", plannerDock);
+  const dockReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  plannerDock.addEventListener("pointermove", (event) => {
+    if (event.pointerType !== "mouse" || dockReducedMotion.matches) return;
+    const bounds = plannerDock.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    dockItems.forEach((item) => {
+      const box = item.getBoundingClientRect();
+      const centre = box.left - bounds.left + box.width / 2;
+      const away = Math.min(Math.abs(x - centre) / 112, 1);
+      const scale = 1 + .34 * (1 + Math.cos(away * Math.PI)) / 2;
+      item.style.setProperty("--dock-scale", scale.toFixed(3));
+      item.style.setProperty("--dock-lift", (-((scale - 1) * 10)).toFixed(2) + "px");
+    });
+  });
+  plannerDock.addEventListener("pointerleave", () => dockItems.forEach((item) => {
+    item.style.removeProperty("--dock-scale"); item.style.removeProperty("--dock-lift");
+  }));
+  $$('[data-view]').forEach((button) => button.addEventListener("click", () => {
+    setView(button.dataset.view);
+    button.classList.remove("dock-hop");
+    void button.offsetWidth;
+    button.classList.add("dock-hop");
+    window.setTimeout(() => button.classList.remove("dock-hop"), 540);
+  }));
   $$(".tab").forEach((button) => button.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
     event.preventDefault(); const next = button.dataset.view === "calc" ? $("#stockTab") : $("#calcTab"); next.focus(); next.click();
@@ -840,8 +869,8 @@
     $("#newMaterialName").value = materialSearch.value.trim().slice(0, 50);
     $("#newMaterialHex").value = colourFromSearch(materialSearch.value);
     $("#newMaterialStock").value = "0";
-    $("#newMaterialWidth").value = "20";
-    $("#newMaterialLength").value = "0";
+    $("#newMaterialWidth").value = "0";
+    $("#newMaterialLength").value = "20";
     const felt = category === "felt";
     $$("[data-new-linear]").forEach((el) => { el.hidden = felt; el.querySelector("input").disabled = felt; });
     $$("[data-new-felt]").forEach((el) => { el.hidden = !felt; el.querySelector("input").disabled = !felt; });
@@ -867,11 +896,11 @@
       message.textContent = "That colour is already in " + CATEGORY_LABELS[category] + " stock.";
       return;
     }
-    const color = { id: id(), name, category, stockCm: 0, widthCm: 20, lengthCm: 0, hex: $("#newMaterialHex").value };
+    const color = { id: id(), name, category, stockCm: 0, widthCm: 0, lengthCm: 20, hex: $("#newMaterialHex").value };
     if (category === "felt") {
-      color.widthCm = number($("#newMaterialWidth").value, 20);
-      color.lengthCm = number($("#newMaterialLength").value, 0);
-      if (color.widthCm === 0 && color.lengthCm > 0) { message.textContent = "Set the strip width, or set both width and length to 0 when you have no felt."; return; }
+      color.widthCm = number($("#newMaterialWidth").value, 0);
+      color.lengthCm = number($("#newMaterialLength").value, 20);
+      if (color.lengthCm === 0 && color.widthCm > 0) { message.textContent = "Set the width across the roll, or set both dimensions to 0 when you have no felt."; return; }
     } else color.stockCm = number($("#newMaterialStock").value, 0);
     const row = materialTrigger?.closest("[data-toy]");
     const toy = row && state.toys.find((item) => item.id === row.dataset.toy);
@@ -971,20 +1000,20 @@
     const layout = calculate().layouts.get(color.id);
     if (!layout) return;
     $("#cutLayoutTitle").textContent = color.name + " cut layout";
-    $("#cutLayoutSubtitle").textContent = cm(color.widthCm) + " cm wide × " + cm(color.lengthCm) + " cm long strip";
+    $("#cutLayoutSubtitle").textContent = cm(color.widthCm) + " cm along the roll × " + cm(color.lengthCm) + " cm across the strip";
     $("#cutFit").textContent = (layout.truncated ? "≥" : "") + layout.placed.length + " / " + layout.required;
     $("#cutLengthUsed").textContent = cm(layout.usedLength) + " cm";
-    $("#cutLengthLeft").textContent = cm(Math.max(0, color.lengthCm - layout.usedLength)) + " cm";
+    $("#cutLengthLeft").textContent = cm(Math.max(0, color.widthCm - layout.usedLength)) + " cm";
     const note = $("#cutLayoutNote");
-    note.textContent = layout.required > layout.placed.length ? (layout.required - layout.placed.length) + " pattern(s) do not fit this strip. Try adding more length or increasing the strip width. Pieces are nested by their actual cut outlines and can turn a quarter turn to reuse gaps." : "All planned patterns fit. Pieces are nested by their actual cut outlines and can turn a quarter turn to reuse gaps.";
+    note.textContent = layout.required > layout.placed.length ? (layout.required - layout.placed.length) + " pattern(s) do not fit this roll segment. Try adding roll length or increasing the width across the roll. Shapes are nested left to right by their cut outlines and can turn a quarter turn." : "All planned patterns fit. Shapes are nested left to right by their actual cut outlines; the vertical line marks the unused roll.";
     note.textContent += state.layoutToleranceCm > 0 ? " Dashed outlines show about " + cm(state.layoutToleranceCm) + " cm of clearance around each shape." : " Tolerance is 0 cm, so no extra clearance border is used.";
     if (layout.truncated) note.textContent += " Only the first " + MAX_LAYOUT_PIECES + " pattern shapes are packed and drawn, so fit is a lower bound.";
     $("#cutDiagram").innerHTML = makeCutDiagram(color, layout);
   }
 
   function makeCutDiagram(color, layout) {
-    const width = Number(color.widthCm), length = Number(color.lengthCm);
-    if (!(width > 0 && length > 0)) return '<p class="diagram-empty">Enter a strip width and length to create a cut layout.</p>';
+    const width = Number(color.widthCm), acrossWidth = Number(color.lengthCm);
+    if (!(width > 0 && acrossWidth > 0)) return '<p class="diagram-empty">Enter roll length and width across the roll to create a cut layout.</p>';
     const material = escape(color.hex);
     const [red, green, blue] = color.hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16));
     const shapeInk = .299 * red + .587 * green + .114 * blue > 140 ? "#302e3e" : "#fffefa";
@@ -998,9 +1027,11 @@
       const allowance = tolerance > 0 ? '<g fill="none" stroke="' + shapeInk + '" stroke-opacity=".5" stroke-width="' + (tolerance * 2) + '" stroke-dasharray="0.55 0.4" stroke-linecap="round" stroke-linejoin="round">' + patternSvg(shape) + '</g>' : "";
       return '<g><svg x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" viewBox="0 0 ' + item.width + ' ' + item.height + '" overflow="visible"><g' + transform + '>' + allowance + patternSvg(shape) + '</g></svg><text x="' + (item.x + item.width / 2) + '" y="' + (item.y + item.height / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="1.05" font-weight="700" fill="#302e3e" stroke="' + shapeInk + '" stroke-width=".16" paint-order="stroke">' + label + '</text></g>';
     }).join("");
-    const remaining = Math.max(0, length - layout.usedLength);
-    const leftover = remaining > 0.1 ? '<text x="' + (width / 2) + '" y="' + (layout.usedLength + remaining / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="' + Math.min(1.3, width / 9, remaining / 1.5) + '" fill="#302e3e" stroke="#fffefa" stroke-width=".2" paint-order="stroke">Unused strip</text>' : "";
-    return '<svg class="cut-svg" role="img" aria-label="Cut layout with ' + layout.placed.length + ' patterns on a ' + cm(width) + ' by ' + cm(length) + ' centimetre strip" viewBox="0 0 ' + width + ' ' + length + '"><rect x="0" y="0" width="' + width + '" height="' + length + '" fill="' + material + '" stroke="#302e3e" stroke-width=".22"/><g fill="#fffefa" fill-opacity=".42" stroke="#302e3e" stroke-width=".18" stroke-linejoin="round">' + cuts + '</g>' + leftover + '</svg>';
+    const remaining = Math.max(0, width - layout.usedLength);
+    const scrap = remaining > 0.1 ? '<rect x="' + layout.usedLength + '" y="0" width="' + remaining + '" height="' + acrossWidth + '" fill="#302e3e" fill-opacity=".08"/>' : "";
+    const cutoff = remaining > 0.1 ? '<line x1="' + layout.usedLength + '" y1="0" x2="' + layout.usedLength + '" y2="' + acrossWidth + '" stroke="#fffefa" stroke-width=".8"/><line x1="' + layout.usedLength + '" y1="0" x2="' + layout.usedLength + '" y2="' + acrossWidth + '" stroke="#302e3e" stroke-width=".22" stroke-dasharray=".7 .4"/>' : "";
+    const leftover = remaining > 0.1 ? '<text x="' + (layout.usedLength + remaining / 2) + '" y="' + (acrossWidth / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="' + Math.min(1.3, acrossWidth / 9, remaining / 1.5) + '" fill="#302e3e" stroke="#fffefa" stroke-width=".2" paint-order="stroke">Unused roll</text>' : "";
+    return '<svg class="cut-svg" role="img" aria-label="Cut layout with ' + layout.placed.length + ' patterns over ' + cm(width) + ' centimetres of roll length and ' + cm(acrossWidth) + ' centimetres across the roll" viewBox="0 0 ' + width + ' ' + acrossWidth + '"><rect x="0" y="0" width="' + width + '" height="' + acrossWidth + '" fill="' + material + '" stroke="#302e3e" stroke-width=".22"/>' + scrap + '<g fill="#fffefa" fill-opacity=".42" stroke="#302e3e" stroke-width=".18" stroke-linejoin="round">' + cuts + '</g>' + cutoff + leftover + '</svg>';
   }
 
   const cutDiagram = $("#cutDiagram");
@@ -1229,17 +1260,17 @@
       msg.textContent = "That name is already in this category. Edit its stock amount instead.";
       msg.classList.add("error"); nameInput.focus(); return;
     }
-    const color = { id: id(), name: name.slice(0, 50), category, stockCm: 0, widthCm: 20, lengthCm: 0, hex: $("#newColourHex").value };
+    const color = { id: id(), name: name.slice(0, 50), category, stockCm: 0, widthCm: 0, lengthCm: 20, hex: $("#newColourHex").value };
     if (category === "felt") {
-      color.widthCm = number($("#newColourWidth").value, 20);
-      color.lengthCm = number($("#newColourLength").value, 0);
-      if (color.widthCm === 0 && color.lengthCm > 0) {
-        msg.textContent = "Set the strip width, or set both width and length to 0 when you have no felt.";
+      color.widthCm = number($("#newColourWidth").value, 0);
+      color.lengthCm = number($("#newColourLength").value, 20);
+      if (color.lengthCm === 0 && color.widthCm > 0) {
+        msg.textContent = "Set the width across the roll, or set both dimensions to 0 when you have no felt.";
         msg.classList.add("error"); $("#newColourWidth").focus(); return;
       }
     } else color.stockCm = number($("#newColourStock").value, 0);
     state.colors.push(color);
-    event.currentTarget.reset(); $("#newColourStock").value = "0"; $("#newColourWidth").value = "20"; $("#newColourLength").value = "0"; $("#newColourHex").value = "#ff83c7";
+    event.currentTarget.reset(); $("#newColourStock").value = "0"; $("#newColourWidth").value = "0"; $("#newColourLength").value = "20"; $("#newColourHex").value = "#ff83c7";
     msg.textContent = name + " added to " + CATEGORY_LABELS[category] + " stock.";
     setStockCategory(category); renderToys(); save();
   });
