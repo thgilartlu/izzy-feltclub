@@ -21,8 +21,8 @@
     </header>
     <main>
       <section class="intro">
-        <div class="intro-copy"><h1>Fabric, <em>sorted.</em></h1><p>Plan each soft toy, assign its colours, and keep every centimetre accounted for.</p></div>
-        <div class="sticker" aria-label="Felt made, big ideas"><span class="foil"></span><span class="spark">✦</span><small>FELT MADE</small><strong>BIG<br>IDEAS</strong><span class="sticker-star">✳</span></div>
+        <div class="intro-copy"><h1>IZZY <b>FELT CLUB</b></h1><p>Plan each soft toy, assign its colours, and keep every centimetre accounted for.</p></div>
+        <span class="brand-mark intro-mark" aria-hidden="true">✦</span>
       </section>
       <section class="summary" aria-label="Stock summary">
         <article class="metric metric-stock"><span>RUFFLES LEFT</span><b><i id="rufflesRemaining">0</i> <small>cm</small></b><p><span id="rufflesOnHand">0</span> cm on hand · <span id="rufflesCommitted">0</span> cm committed</p></article>
@@ -63,16 +63,11 @@
           <div><span data-category-label="committed">COMMITTED</span><b id="categoryCommitted">0 cm</b></div>
           <div><span data-category-label="remaining">REMAINING</span><b id="categoryRemaining">0 cm</b></div>
         </div>
-        <section class="shopping-panel" aria-labelledby="shoppingListHeading">
-          <div class="shopping-heading"><div><h3 id="shoppingListHeading">Shopping list</h3><p>What the current plan needs beyond your stock.</p></div><span aria-hidden="true">✦</span></div>
-          <ul id="shoppingList" class="shopping-list" aria-live="polite"><li class="shopping-empty">Your current stock covers the plan.</li></ul>
-          <p class="shopping-note" id="shoppingListNote"></p>
-        </section>
         <form class="add-colour" id="addColourForm">
           <label class="field category-field"><span>Category</span><select id="newColourCategory"><option value="ruffles">Ruffles</option><option value="felt">Felt</option><option value="tape">Tape</option></select></label>
           <label class="field name-field"><span>Colour name</span><input id="newColourName" maxlength="50" placeholder="e.g. Bubblegum pink" required autocomplete="off"></label>
           <label class="field linear-stock-field" data-linear-stock><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0"><i>cm</i></span></label>
-          <label class="field felt-stock-field" data-felt-stock hidden><span>Strip width</span><span class="unit"><input id="newColourWidth" type="number" min="0.1" step="0.1" value="20" required disabled><i>cm</i></span></label>
+          <label class="field felt-stock-field" data-felt-stock hidden><span>Strip width</span><span class="unit"><input id="newColourWidth" type="number" min="0" step="0.1" value="20" disabled><i>cm</i></span></label>
           <label class="field felt-stock-field" data-felt-stock hidden><span>Strip length</span><span class="unit"><input id="newColourLength" type="number" min="0" step="0.1" value="0" disabled><i>cm</i></span></label>
           <label class="field swatch-field"><span>Swatch</span><input class="swatch-picker" id="newColourHex" type="color" value="#ff83c7" aria-label="Choose colour swatch"></label>
           <button class="button primary" type="submit">＋ Add colour</button>
@@ -88,7 +83,15 @@
     <footer><span>MADE WITH FELT, PLANNED WITH LOVE</span><span>YOUR DATA STAYS IN THIS BROWSER <b>♥</b></span></footer>
   </div>
 
+  <button class="shopping-launch" id="openShopping" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="shoppingDrawer" aria-label="Shopping list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg><span>Shopping</span><b id="shoppingCount" hidden>0</b></button>
   <button class="converter-launch" id="openConverter" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="yardDrawer"><span class="convert-icon">↔</span> Yards <b>↔</b> cm <i>✦</i></button>
+  <dialog class="yard-drawer shopping-drawer" id="shoppingDrawer" aria-labelledby="shoppingListHeading">
+    <div class="drawer-heading"><div><h2 id="shoppingListHeading">Shopping list</h2><p>Check off what you buy to add it to stock.</p></div><button class="close" id="closeShopping" type="button" aria-label="Close shopping list">×</button></div>
+    <ul id="shoppingList" class="shopping-list" aria-live="polite"><li class="shopping-empty">Your current stock covers the plan.</li></ul>
+    <p class="shopping-note" id="shoppingListNote"></p>
+    <p class="shopping-status" id="shoppingListStatus" role="status" aria-live="polite"></p>
+    <button class="button secondary clear-purchases" id="clearPurchases" type="button" hidden>Clear checked items</button>
+  </dialog>
   <dialog class="yard-drawer" id="yardDrawer" aria-labelledby="drawerTitle">
     <div class="drawer-heading"><div><h2 id="drawerTitle">Yards <em>↔</em> cm</h2><p>Convert fabric length either way.</p></div><button class="close" id="closeConverter" type="button" aria-label="Close converter">×</button></div>
     <div class="conversion-note">1 yard <span>=</span> <b>91.44 cm</b></div>
@@ -121,7 +124,7 @@
       <p class="new-material-help">Set stock to 0 if you need to buy it. Once assigned, the planner adds any shortage to your shopping list.</p>
       <div class="new-material-stock-fields">
         <label class="field" data-new-linear><span>Stock length</span><span class="unit"><input id="newMaterialStock" type="number" min="0" step="0.1" value="0"><i>cm</i></span></label>
-        <label class="field" data-new-felt hidden><span>Strip width</span><span class="unit"><input id="newMaterialWidth" type="number" min="0.1" step="0.1" value="20" required disabled><i>cm</i></span></label>
+        <label class="field" data-new-felt hidden><span>Strip width</span><span class="unit"><input id="newMaterialWidth" type="number" min="0" step="0.1" value="20" disabled><i>cm</i></span></label>
         <label class="field" data-new-felt hidden><span>Strip length</span><span class="unit"><input id="newMaterialLength" type="number" min="0" step="0.1" value="0" disabled><i>cm</i></span></label>
       </div>
       <label class="field new-material-swatch"><span>Colour swatch</span><input id="newMaterialHex" type="color" value="#ff83c7" aria-label="Colour swatch"></label>
@@ -133,8 +136,9 @@
   <dialog class="cut-layout-dialog" id="cutLayoutDialog" aria-labelledby="cutLayoutTitle">
     <div class="dialog-head"><div><h2 id="cutLayoutTitle">Felt cut layout</h2><p class="drawer-note" id="cutLayoutSubtitle"></p></div><button class="close" id="closeCutLayout" type="button" aria-label="Close cut layout">×</button></div>
     <div class="cut-layout-summary"><div><span>Patterns fit</span><b id="cutFit">0 / 0</b></div><div><span>Length used</span><b id="cutLengthUsed">0 cm</b></div><div><span>Length left</span><b id="cutLengthLeft">0 cm</b></div></div>
+    <div class="cut-layout-controls"><label class="cut-tolerance" for="cutTolerance">Adjust tolerance<span class="unit"><input id="cutTolerance" type="number" min="0" max="10" step="0.1" value="1" inputmode="decimal" aria-describedby="cutToleranceHint"><i>cm</i></span></label><p id="cutToleranceHint">Adds a clearance border around each shape and recalculates the fit and shopping estimate.</p></div>
     <div class="cut-diagram-frame"><div id="cutDiagram" class="cut-diagram"></div></div>
-    <p class="drawer-note" id="cutLayoutNote">Layout uses each pattern’s rectangular cut bounds and may rotate pieces 90°. Curved shapes may nest more tightly when cut by hand.</p>
+    <p class="drawer-note" id="cutLayoutNote">Pieces are arranged by their actual cut outlines and rotated to reuse the gaps; hand-cut curves may fit differently.</p>
   </dialog>
   <noscript><p class="noscript">Enable JavaScript to calculate and save your planner in this browser.</p></noscript>
 </body>

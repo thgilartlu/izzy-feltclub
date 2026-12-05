@@ -10,7 +10,8 @@
   const HAT_BOUNDS = { width: 5, height: 7 };
   const COLLAR_CM = 10;
   const MAX_LAYOUT_PIECES = 500;
-  let state = { shapeCm: { ...DEFAULT_SHAPE_CM }, colors: [], toys: [] };
+  const MAX_LAYOUT_TOLERANCE = 10;
+  let state = { shapeCm: { ...DEFAULT_SHAPE_CM }, colors: [], toys: [], purchases: {}, layoutToleranceCm: 1 };
   let activeStockCategory = "ruffles";
   let loadWarning = "";
   let packingCacheKey = "";
@@ -24,7 +25,7 @@
 
   function normalize(raw) {
     if (!raw || typeof raw !== "object") throw new Error("The backup does not contain a planner.");
-    const result = { shapeCm: {}, colors: [], toys: [] };
+    const result = { shapeCm: {}, colors: [], toys: [], purchases: {}, layoutToleranceCm: Math.min(MAX_LAYOUT_TOLERANCE, number(raw.layoutToleranceCm, 1)) };
     SHAPES.forEach((shape) => {
       const value = raw.shapeCm && Object.prototype.hasOwnProperty.call(raw.shapeCm, shape) ? raw.shapeCm[shape] : DEFAULT_SHAPE_CM[shape];
       result.shapeCm[shape] = value === null || value === "" ? null : number(value, DEFAULT_SHAPE_CM[shape]);
@@ -43,6 +44,11 @@
         hex: /^#[0-9a-fA-F]{6}$/.test(color.hex || "") ? color.hex : "#ff83c7"
       };
       result.colors.push(normalized);
+    });
+    const rawPurchases = raw.purchases && typeof raw.purchases === "object" ? raw.purchases : {};
+    Object.entries(rawPurchases).forEach(([colorId, purchase]) => {
+      const amount = number(purchase && purchase.amount, 0);
+      if (amount > 0 && result.colors.some((color) => color.id === colorId)) result.purchases[colorId] = { amount };
     });
     const materialFor = (value, category) => {
       const materialId = String(value || "");
@@ -117,11 +123,51 @@
     if (shape === "star") return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.8 6.4 7 .7-5.3 4.6 1.6 7-6.1-3.7-6.1 3.7 1.6-7-5.3-4.6 7-.7Z"/></svg>';
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/></svg>';
   };
+  function shapePoints(shape, width, height) {
+    if (shape === "hat") return [{ x: 0, y: height }, { x: width / 2, y: 0 }, { x: width, y: height }];
+    if (shape === "star") {
+      const points = [];
+      for (let index = 0; index < 10; index += 1) {
+        const angle = -Math.PI / 2 + index * Math.PI / 5;
+        const radius = index % 2 ? .44 : 1;
+        points.push({ x: width / 2 + Math.cos(angle) * width / 2 * radius, y: height / 2 + Math.sin(angle) * height / 2 * radius });
+      }
+      return points;
+    }
+    if (shape === "heart") {
+      const raw = [];
+      for (let index = 0; index < 64; index += 1) {
+        const angle = index * Math.PI * 2 / 64;
+        const sine = Math.sin(angle), cosine = Math.cos(angle);
+        raw.push({ x: 16 * sine * sine * sine, y: 13 * cosine - 5 * Math.cos(2 * angle) - 2 * Math.cos(3 * angle) - Math.cos(4 * angle) });
+      }
+      const xs = raw.map((point) => point.x), ys = raw.map((point) => point.y);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      return raw.map((point) => ({ x: (point.x - minX) / (maxX - minX) * width, y: (maxY - point.y) / (maxY - minY) * height }));
+    }
+    return Array.from({ length: 48 }, (_, index) => {
+      const angle = -Math.PI / 2 + index * Math.PI * 2 / 48;
+      return { x: width / 2 + Math.cos(angle) * width / 2, y: height / 2 + Math.sin(angle) * height / 2 };
+    });
+  }
+
+  function polygonArea(points) {
+    return Math.abs(points.reduce((area, point, index) => {
+      const next = points[(index + 1) % points.length];
+      return area + point.x * next.y - next.x * point.y;
+    }, 0)) / 2;
+  }
+
+  function patternArea(shape) {
+    const bounds = shape === "hat" ? HAT_BOUNDS : BASE_BOUNDS[shape];
+    return polygonArea(shapePoints(shape, bounds.width, bounds.height));
+  }
+
+  const PATTERN_AREAS = Object.fromEntries([...SHAPES, "hat"].map((shape) => [shape, patternArea(shape)]));
   const patternSvg = (shape) => {
-    if (shape === "heart") return '<path d="M6.75 13.3C5.6 12.3.7 9.2.7 5.2.7 2.7 2.5 1 4.8 1c.9 0 1.6.4 1.95 1.3C7.1 1.4 7.8 1 8.7 1c2.3 0 4.1 1.7 4.1 4.2 0 4-4.9 7.1-6.05 8.1Z"/>';
-    if (shape === "star") return '<path d="m6.75 .5 1.7 4.1 4.5.45-3.4 3 1.05 4.5-3.85-2.4-3.85 2.4 1.05-4.5-3.4-3 4.5-.45Z"/>';
-    if (shape === "hat") return '<path d="M0.5 6.5 2.5 0.5 4.5 6.5Z"/>';
-    return '<circle cx="6" cy="6" r="5.5"/>';
+    const bounds = shape === "hat" ? HAT_BOUNDS : BASE_BOUNDS[shape];
+    const points = shapePoints(shape, bounds.width, bounds.height).map((point) => point.x.toFixed(3) + "," + point.y.toFixed(3)).join(" ");
+    return '<polygon points="' + points + '"/>';
   };
 
   function shapeButtons(toy) {
@@ -150,62 +196,135 @@
     row[pattern] += count;
   }
 
-  function candidatePack(items, width, length, sortMode, scoreMode) {
+  function pointInPolygon(x, y, points) {
+    let inside = false;
+    for (let index = 0, previous = points.length - 1; index < points.length; previous = index, index += 1) {
+      const a = points[index], b = points[previous];
+      if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+    }
+    return inside;
+  }
+
+  function distanceToSegmentSquared(x, y, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const length = dx * dx + dy * dy;
+    const t = length ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / length)) : 0;
+    const px = a.x + t * dx, py = a.y + t * dy;
+    return (x - px) * (x - px) + (y - py) * (y - py);
+  }
+
+  function createShapeMask(shape, rotation, cellSize, tolerance) {
+    const original = shape === "hat" ? HAT_BOUNDS : BASE_BOUNDS[shape];
+    const width = rotation % 180 ? original.height : original.width;
+    const height = rotation % 180 ? original.width : original.height;
+    const points = shapePoints(shape, original.width, original.height).map((point) => {
+      if (rotation === 90) return { x: original.height - point.y, y: point.x };
+      if (rotation === 180) return { x: original.width - point.x, y: original.height - point.y };
+      if (rotation === 270) return { x: point.y, y: original.width - point.x };
+      return point;
+    });
+    const columns = Math.ceil(width / cellSize - 1e-9);
+    const rows = Math.ceil(height / cellSize - 1e-9);
+    const pad = Math.ceil(tolerance / cellSize) + 1;
+    const edgeClearance = tolerance > 0 ? tolerance + cellSize * .36 : 0;
+    const clearanceSquared = edgeClearance * edgeClearance;
+    const rowBits = [];
+    for (let row = 0; row < rows + pad * 2; row += 1) {
+      let bits = 0n;
+      for (let column = 0; column < columns + pad * 2; column += 1) {
+        const x = (column - pad + .5) * cellSize;
+        const y = (row - pad + .5) * cellSize;
+        let covered = pointInPolygon(x, y, points);
+        for (let edge = 0; !covered && edge < points.length; edge += 1) {
+          if (distanceToSegmentSquared(x, y, points[edge], points[(edge + 1) % points.length]) <= clearanceSquared) covered = true;
+        }
+        if (covered) bits |= 1n << BigInt(column);
+      }
+      rowBits.push(bits);
+    }
+    let minColumn = columns + pad * 2, maxColumn = -1, minRow = rowBits.length, maxRow = -1;
+    rowBits.forEach((bits, row) => {
+      if (!bits) return;
+      minRow = Math.min(minRow, row); maxRow = Math.max(maxRow, row);
+      for (let column = 0; column < columns + pad * 2; column += 1) {
+        if (bits & (1n << BigInt(column))) { minColumn = Math.min(minColumn, column); maxColumn = Math.max(maxColumn, column); }
+      }
+    });
+    return {
+      width, height, columns, rows, pad, rowBits,
+      marginLeft: Math.max(0, pad - minColumn), marginRight: Math.max(0, maxColumn - (pad + columns - 1)),
+      marginTop: Math.max(0, pad - minRow), marginBottom: Math.max(0, maxRow - (pad + rows - 1))
+    };
+  }
+
+  function shiftedMaskRow(bits, offset, widthMask) {
+    const shifted = offset >= 0 ? bits << BigInt(offset) : bits >> BigInt(-offset);
+    return shifted & widthMask;
+  }
+
+  function candidatePack(items, width, length, sortMode, maskCache, cellSize, tolerance) {
     const ordered = items.slice().sort((a, b) => {
-      const area = b.width * b.height - a.width * a.height;
+      const area = PATTERN_AREAS[b.shape] - PATTERN_AREAS[a.shape];
       const longest = Math.max(b.width, b.height) - Math.max(a.width, a.height);
       const height = b.height - a.height;
-      return sortMode === "longest" ? longest || area : sortMode === "height" ? height || area : area || longest;
+      return sortMode === "longest" ? longest || area : sortMode === "height" ? height || area : sortMode === "smallest" ? -area || longest : area || longest;
     });
-    const free = [{ x: 0, y: 0, width, height: length }];
+    const widthCells = Math.floor(width / cellSize + 1e-9);
+    const lengthCells = Math.floor(length / cellSize + 1e-9);
+    if (!widthCells || !lengthCells) return { placed: [], usedLength: 0 };
+    const widthMask = (1n << BigInt(widthCells)) - 1n;
+    const occupied = new Map();
     const placed = [];
+    let usedCells = 0;
     for (const item of ordered) {
       let best = null;
-      free.forEach((space, spaceIndex) => {
-        [[item.width, item.height, false], [item.height, item.width, true]].forEach(([w, h, rotated]) => {
-          if (w > space.width + 1e-7 || h > space.height + 1e-7) return;
-          const leftoverW = space.width - w;
-          const leftoverH = space.height - h;
-          const shortFit = Math.min(leftoverW, leftoverH);
-          const longFit = Math.max(leftoverW, leftoverH);
-          const areaFit = space.width * space.height - w * h;
-          const primary = scoreMode === "area" ? areaFit : shortFit;
-          const secondary = scoreMode === "area" ? shortFit : longFit;
-          if (!best || primary < best.primary || (primary === best.primary && secondary < best.secondary)) best = { x: space.x, y: space.y, width: w, height: h, rotated, spaceIndex, primary, secondary, item };
-        });
-      });
-      if (!best) continue;
-      placed.push(best);
-      const next = [];
-      free.forEach((space) => {
-        const intersects = best.x < space.x + space.width && best.x + best.width > space.x && best.y < space.y + space.height && best.y + best.height > space.y;
-        if (!intersects) { next.push(space); return; }
-        if (best.x > space.x) next.push({ x: space.x, y: space.y, width: best.x - space.x, height: space.height });
-        if (best.x + best.width < space.x + space.width) next.push({ x: best.x + best.width, y: space.y, width: space.x + space.width - (best.x + best.width), height: space.height });
-        if (best.y > space.y) next.push({ x: space.x, y: space.y, width: space.width, height: best.y - space.y });
-        if (best.y + best.height < space.y + space.height) next.push({ x: space.x, y: best.y + best.height, width: space.width, height: space.y + space.height - (best.y + best.height) });
-      });
-      for (let i = next.length - 1; i >= 0; i--) {
-        let contained = false;
-        for (let j = 0; j < next.length; j++) {
-          if (i === j) continue;
-          const a = next[i], b = next[j];
-          if (a.x >= b.x - 1e-7 && a.y >= b.y - 1e-7 && a.x + a.width <= b.x + b.width + 1e-7 && a.y + a.height <= b.y + b.height + 1e-7) { contained = true; break; }
+      const rotations = item.shape === "circle" ? [0] : [0, 90, 180, 270];
+      for (const rotation of rotations) {
+        const key = item.shape + ":" + rotation;
+        if (!maskCache.has(key)) maskCache.set(key, createShapeMask(item.shape, rotation, cellSize, tolerance));
+        const mask = maskCache.get(key);
+        if (mask.columns + mask.marginLeft + mask.marginRight > widthCells || mask.rows + mask.marginTop + mask.marginBottom > lengthCells) continue;
+        const lastY = Math.min(lengthCells - mask.rows - mask.marginBottom, usedCells + mask.marginTop);
+        let rotationBest = null;
+        for (let y = mask.marginTop; y <= lastY && !rotationBest && (!best || y <= best.y); y += 1) {
+          for (let x = mask.marginLeft; x <= widthCells - mask.columns - mask.marginRight; x += 1) {
+            let overlaps = false;
+            for (let row = 0; row < mask.rowBits.length; row += 1) {
+              const globalY = y + row - mask.pad;
+              if (globalY < 0 || globalY >= lengthCells) continue;
+              const bits = shiftedMaskRow(mask.rowBits[row], x - mask.pad, widthMask);
+              if (bits && ((occupied.get(globalY) || 0n) & bits)) { overlaps = true; break; }
+            }
+            if (!overlaps) { rotationBest = { x, y, mask, rotation, item }; break; }
+          }
         }
-        if (contained) next.splice(i, 1);
+        const candidateBottom = rotationBest && rotationBest.y + rotationBest.mask.rows + rotationBest.mask.marginBottom;
+        const bestBottom = best && best.y + best.mask.rows + best.mask.marginBottom;
+        if (rotationBest && (!best || rotationBest.y < best.y || (rotationBest.y === best.y && (candidateBottom < bestBottom || (candidateBottom === bestBottom && rotationBest.x < best.x)))) best = rotationBest;
       }
-      free.splice(0, free.length, ...next);
+      if (!best) continue;
+      const { x, y, mask } = best;
+      for (let row = 0; row < mask.rowBits.length; row += 1) {
+        const globalY = y + row - mask.pad;
+        if (globalY < 0 || globalY >= lengthCells) continue;
+        const bits = shiftedMaskRow(mask.rowBits[row], x - mask.pad, widthMask);
+        if (bits) occupied.set(globalY, (occupied.get(globalY) || 0n) | bits);
+      }
+      usedCells = Math.max(usedCells, y + mask.rows + mask.marginBottom);
+      placed.push({ x: x * cellSize, y: y * cellSize, width: mask.width, height: mask.height, clearanceBottom: mask.marginBottom * cellSize, rotation: best.rotation, rotated: best.rotation === 90 || best.rotation === 270, item });
     }
-    const usedLength = placed.reduce((max, item) => Math.max(max, item.y + item.height), 0);
+    const usedLength = placed.reduce((max, item) => Math.max(max, item.y + item.height + item.clearanceBottom), 0);
     return { placed, usedLength };
   }
 
-  function packBest(items, width, length, fullCount = items.length) {
+  function packBest(items, width, length, fullCount = items.length, tolerance = state.layoutToleranceCm) {
     if (!(width > 0 && length > 0)) return { placed: [], usedLength: 0, required: fullCount, truncated: fullCount > 0 };
     const limited = items.slice(0, MAX_LAYOUT_PIECES);
+    const cellSize = Math.max(.5, width / 512);
+    const maskCache = new Map();
     let best = null;
-    [["area", "short"], ["area", "area"], ["longest", "short"], ["height", "area"]].forEach(([sortMode, scoreMode]) => {
-      const result = candidatePack(limited, width, length, sortMode, scoreMode);
+    ["area", "longest", "height", "smallest"].forEach((sortMode) => {
+      const result = candidatePack(limited, width, length, sortMode, maskCache, cellSize, tolerance);
       const better = !best || result.placed.length > best.placed.length || (result.placed.length === best.placed.length && result.usedLength < best.usedLength);
       if (better) best = result;
     });
@@ -224,17 +343,33 @@
     return { items, required };
   }
 
-  function estimateFeltLength(items, width, fullCount) {
+  function estimateFeltLength(items, width, fullCount, tolerance = state.layoutToleranceCm) {
     if (!items.length) return { estimatedLength: 0, requiredWidth: 0, estimateTruncated: fullCount > 0 };
-    const requiredWidth = items.reduce((maximum, item) => Math.max(maximum, Math.min(item.width, item.height)), 0);
-    if (!(width > 0) || width + 1e-7 < requiredWidth) return { estimatedLength: null, requiredWidth, estimateTruncated: fullCount > items.length };
-    const upperBound = items.reduce((sum, item) => {
-      const heights = [];
-      if (item.width <= width + 1e-7) heights.push(item.height);
-      if (item.height <= width + 1e-7) heights.push(item.width);
-      return sum + Math.min(...heights);
+    const cellSize = Math.max(.5, width / 512);
+    const maskCache = new Map();
+    const dimensionsByShape = new Map();
+    const dimensionsFor = (shape) => {
+      if (dimensionsByShape.has(shape)) return dimensionsByShape.get(shape);
+      const rotations = shape === "circle" ? [0] : [0, 90, 180, 270];
+      const dimensions = rotations.map((rotation) => {
+        const key = shape + ":" + rotation;
+        if (!maskCache.has(key)) maskCache.set(key, createShapeMask(shape, rotation, cellSize, tolerance));
+        const mask = maskCache.get(key);
+        return {
+          width: (mask.columns + mask.marginLeft + mask.marginRight) * cellSize,
+          height: (mask.rows + mask.marginTop + mask.marginBottom) * cellSize
+        };
+      });
+      dimensionsByShape.set(shape, dimensions);
+      return dimensions;
+    };
+    const requiredWidth = items.reduce((maximum, item) => {
+      const minimum = Math.min(...dimensionsFor(item.shape).map((size) => Math.min(size.width, size.height)));
+      return Math.max(maximum, minimum);
     }, 0);
-    const estimate = packBest(items, width, Math.max(upperBound, .1), fullCount);
+    if (!(width > 0) || width + 1e-7 < requiredWidth) return { estimatedLength: null, requiredWidth, estimateTruncated: fullCount > items.length };
+    const upperBound = items.reduce((sum, item) => sum + Math.min(...dimensionsFor(item.shape).filter((size) => size.width <= width + 1e-7).map((size) => size.height)), 0);
+    const estimate = packBest(items, width, Math.max(upperBound, .1), fullCount, tolerance);
     const estimatedLength = estimate.placed.length === items.length ? estimate.usedLength : upperBound;
     return { estimatedLength, requiredWidth, estimateTruncated: fullCount > items.length };
   }
@@ -264,20 +399,21 @@
       const usage = { shapeMissing: false };
       const base = findColor(toy.baseFelt, "felt");
       if (base) {
-        const b = BASE_BOUNDS[toy.shape];
+        const area = PATTERN_AREAS[toy.shape];
         addBound(demands, base.id, toy.shape, qty);
         const stats = colorTotals.get(base.id);
-        stats.total += b.width * b.height * qty; stats.placements += qty;
+        stats.total += area * qty; stats.placements += qty;
         if (!colorUsedByToy.has(toy.id + ":" + base.id)) { stats.units += qty; colorUsedByToy.add(toy.id + ":" + base.id); }
-        categoryTotals.felt.committedArea += b.width * b.height * qty;
+        categoryTotals.felt.committedArea += area * qty;
       }
       const hat = findColor(toy.hatFelt, "felt");
       if (hat) {
+        const area = PATTERN_AREAS.hat;
         addBound(demands, hat.id, "hat", qty);
         const stats = colorTotals.get(hat.id);
-        stats.total += HAT_BOUNDS.width * HAT_BOUNDS.height * qty; stats.placements += qty;
+        stats.total += area * qty; stats.placements += qty;
         if (!colorUsedByToy.has(toy.id + ":" + hat.id)) { stats.units += qty; colorUsedByToy.add(toy.id + ":" + hat.id); }
-        categoryTotals.felt.committedArea += HAT_BOUNDS.width * HAT_BOUNDS.height * qty;
+        categoryTotals.felt.committedArea += area * qty;
       }
       const length = state.shapeCm[toy.shape];
       const rufflePatterns = new Map();
@@ -308,14 +444,14 @@
     categoryTotals.ruffles.remaining = categoryTotals.ruffles.onHand - categoryTotals.ruffles.committed;
     categoryTotals.tape.remaining = categoryTotals.tape.onHand - categoryTotals.tape.committed;
     const feltColors = state.colors.filter((color) => color.category === "felt");
-    const nextPackingKey = JSON.stringify(feltColors.map((color) => [color.id, color.widthCm, color.lengthCm, demands.get(color.id) || {}]));
+    const nextPackingKey = JSON.stringify([state.layoutToleranceCm, feltColors.map((color) => [color.id, color.widthCm, color.lengthCm, demands.get(color.id) || {}])]);
     if (nextPackingKey !== packingCacheKey) {
       packingCache = new Map();
       feltColors.forEach((color) => {
         const demand = demands.get(color.id) || { circle: 0, heart: 0, star: 0, hat: 0 };
         const built = buildItems(demand);
-        const result = packBest(built.items, color.widthCm, color.lengthCm, built.required);
-        const estimate = estimateFeltLength(built.items, color.widthCm, built.required);
+        const result = packBest(built.items, color.widthCm, color.lengthCm, built.required, state.layoutToleranceCm);
+        const estimate = estimateFeltLength(built.items, color.widthCm, built.required, state.layoutToleranceCm);
         packingCache.set(color.id, { ...result, ...estimate, demand, color });
       });
       packingCacheKey = nextPackingKey;
@@ -363,7 +499,7 @@
     stockRows.innerHTML = current.map((color) => {
       const title = '<div class="stock-colour">' + swatch(color) + '<div><span class="stock-name">' + escape(color.name) + '</span><small class="stock-meta" data-placements>No planned use</small></div></div>';
       if (felt) return '<div class="stock-row felt-stock-row" data-stock="' + escape(color.id) + '" style="--stock-color:' + escape(color.hex) + '">' + title +
-        '<div class="felt-dimensions"><label><span class="dimension-label">Width</span><input type="number" min="0.1" step="0.1" value="' + escape(color.widthCm) + '" data-stock-width aria-label="Strip width for ' + escape(color.name) + ' in centimetres"><i>cm ×</i></label><label><span class="dimension-label">Length</span><input type="number" min="0" step="0.1" value="' + escape(color.lengthCm) + '" data-stock-length aria-label="Strip length for ' + escape(color.name) + ' in centimetres"><small>cm</small></label></div>' +
+        '<div class="felt-dimensions"><label><span class="dimension-label">Width</span><input type="number" min="0" step="0.1" value="' + escape(color.widthCm) + '" data-stock-width aria-label="Strip width for ' + escape(color.name) + ' in centimetres"><i>cm ×</i></label><label><span class="dimension-label">Length</span><input type="number" min="0" step="0.1" value="' + escape(color.lengthCm) + '" data-stock-length aria-label="Strip length for ' + escape(color.name) + ' in centimetres"><small>cm</small></label></div>' +
         '<div class="amount" data-label="Patterns"><span data-committed>0 cuts</span><small data-pattern-note>planned</small></div>' +
         '<div class="amount" data-label="Fit"><span data-fit>0 / 0</span><small>fit from plan</small></div>' +
         '<div class="amount" data-label="Length left"><span data-remaining>0 cm</span><small>unused strip length</small></div>' +
@@ -446,7 +582,7 @@
         const layout = totals.layouts.get(color.id) || { placed: [], required: 0, usedLength: 0 };
         const left = Math.max(0, color.lengthCm - layout.usedLength);
         $("[data-committed]", row).textContent = layout.required + (layout.required === 1 ? " cut" : " cuts");
-        $("[data-pattern-note]", row).textContent = cm(usage.total) + " cm² bounds";
+        $("[data-pattern-note]", row).textContent = cm(usage.total) + " cm² shape area";
         $("[data-fit]", row).textContent = (layout.truncated ? "≥" : "") + layout.placed.length + " / " + layout.required;
         $("[data-remaining]", row).textContent = cm(left) + " cm";
         $("[data-placements]", row).textContent = layout.required ? layout.required + " pattern pieces planned" : "No planned cuts";
@@ -472,6 +608,10 @@
     let hasFeltPlan = false;
     let feltNeedsWidth = false;
     let feltEstimateTruncated = false;
+    const addCompleted = (color, suffix = "") => {
+      const purchase = state.purchases[color.id];
+      if (purchase) items.push({ color, completed: true, detail: "Added " + cm(purchase.amount) + " cm to stock" + suffix });
+    };
     state.colors.forEach((color) => {
       const usage = totals.colorTotals.get(color.id) || { total: 0 };
       if (color.category === "felt") {
@@ -480,30 +620,67 @@
         hasFeltPlan = true;
         if (layout.estimatedLength == null) {
           feltNeedsWidth = true;
-          items.push({ color, detail: "Need at least " + cm(layout.requiredWidth) + " cm wide felt" });
+          items.push({ color, detail: "Set strip width to at least " + cm(layout.requiredWidth) + " cm", blocked: true });
           return;
         }
         const shortage = Math.max(0, layout.estimatedLength - color.lengthCm);
         feltEstimateTruncated = feltEstimateTruncated || layout.estimateTruncated;
-        if (shortage > .01) items.push({ color, detail: (layout.estimateTruncated ? "At least " : "Buy ") + cm(shortage) + " cm" });
-        else if (layout.estimateTruncated) items.push({ color, detail: "Check beyond 500 cuts" });
+        if (shortage > .01) items.push({ color, amount: shortage, detail: (layout.estimateTruncated ? "At least " : "Buy ") + cm(shortage) + " cm" });
+        else if (layout.estimateTruncated) {
+          if (state.purchases[color.id]) addCompleted(color, "; check beyond 500 cuts");
+          else items.push({ color, detail: "Check beyond 500 cuts", blocked: true });
+        } else addCompleted(color);
         return;
       }
       const shortage = Math.max(0, usage.total - color.stockCm);
       const hasUnknownUse = totals.uncostedMaterials.has(color.id);
-      if (shortage > .01) items.push({ color, detail: (hasUnknownUse ? "At least " : "Buy ") + cm(shortage) + " cm" });
-      else if (hasUnknownUse) items.push({ color, detail: "Finish shape lengths to estimate" });
+      if (shortage > .01) items.push({ color, amount: shortage, detail: (hasUnknownUse ? "At least " : "Buy ") + cm(shortage) + " cm", blocked: hasUnknownUse });
+      else if (hasUnknownUse) items.push({ color, detail: "Finish shape lengths to estimate", blocked: true });
+      else addCompleted(color);
     });
-    list.innerHTML = items.length ? items.map(({ color, detail }) =>
-      '<li class="shopping-item">' + swatch(color) + '<span class="shopping-material"><b>' + escape(color.name) + '</b><small>' + CATEGORY_LABELS[color.category] + '</small></span><strong>' + escape(detail) + '</strong></li>'
-    ).join("") : '<li class="shopping-empty">Your current stock covers the plan.</li>';
+    const openCount = items.filter((item) => !item.completed && item.amount > .01).length;
+    const count = $("#shoppingCount");
+    count.textContent = openCount;
+    count.hidden = openCount === 0;
+    $("#openShopping").setAttribute("aria-label", openCount ? "Shopping list, " + openCount + (openCount === 1 ? " item to buy" : " items to buy") : "Shopping list");
+    $("#clearPurchases").hidden = !Object.keys(state.purchases).length;
+    list.innerHTML = items.length ? items.map(({ color, detail, amount, completed, blocked }) => {
+      const label = completed ? detail : amount ? "Buy " + cm(amount) + " centimetres of " + color.name + " and add it to stock" : "Shopping item for " + color.name;
+      const checkbox = completed
+        ? '<input class="shopping-check" type="checkbox" checked disabled aria-label="' + escape(label) + '">'
+        : '<input class="shopping-check" type="checkbox" data-buy-material="' + escape(color.id) + '" data-buy-amount="' + (amount || 0) + '" aria-label="' + escape(label) + '"' + (blocked ? " disabled" : "") + '>';
+      return '<li class="shopping-item' + (completed ? " shopping-complete" : "") + (blocked ? " shopping-blocked" : "") + '">' + checkbox + swatch(color) + '<span class="shopping-material"><b>' + escape(color.name) + '</b><small>' + CATEGORY_LABELS[color.category] + '</small></span><strong>' + escape(detail) + '</strong></li>';
+    }).join("") : '<li class="shopping-empty">Your current stock covers the plan.</li>';
     const notes = [];
     if (totals.uncosted) notes.push("Set any missing shape lengths to finish the tape and ruffle amounts.");
-    if (feltNeedsWidth) notes.push("Felt length is estimated from rectangular cut bounds; some curved pieces may nest more tightly by hand.");
-    else if (hasFeltPlan) notes.push("Felt length uses rectangular cut bounds and may vary with hand cutting.");
+    if (feltNeedsWidth) notes.push("Set a strip width wide enough for the shapes; felt estimates use the actual cut outlines when possible.");
+    else if (hasFeltPlan) notes.push("Felt length uses shape nesting and may vary with hand cutting.");
     if (feltEstimateTruncated) notes.push("Large felt plans show a minimum estimate for the first 500 cuts.");
     note.textContent = notes.join(" ");
   }
+
+  $("#shoppingList").addEventListener("change", (event) => {
+    const checkbox = event.target.closest("[data-buy-material]");
+    if (!checkbox || !checkbox.checked) return;
+    const color = findColor(checkbox.dataset.buyMaterial);
+    const amount = number(checkbox.dataset.buyAmount, 0);
+    if (!color || amount <= 0) return;
+    if (color.category === "felt") color.lengthCm += amount;
+    else color.stockCm += amount;
+    state.purchases[color.id] = { amount: (state.purchases[color.id]?.amount || 0) + amount };
+    $("#shoppingListStatus").textContent = "Added " + cm(amount) + " cm to " + color.name + " stock.";
+    render();
+    save();
+    const nextCheck = $("#shoppingList .shopping-check:not(:disabled)");
+    (nextCheck || $("#closeShopping")).focus();
+  });
+  $("#clearPurchases").addEventListener("click", () => {
+    state.purchases = {};
+    $("#shoppingListStatus").textContent = "Checked items cleared.";
+    updateTotals();
+    save();
+    $("#closeShopping").focus();
+  });
 
   function render() {
     $$('[data-shape]').forEach((input) => { input.value = state.shapeCm[input.dataset.shape] == null ? "" : state.shapeCm[input.dataset.shape]; });
@@ -694,6 +871,7 @@
     if (category === "felt") {
       color.widthCm = number($("#newMaterialWidth").value, 20);
       color.lengthCm = number($("#newMaterialLength").value, 0);
+      if (color.widthCm === 0 && color.lengthCm > 0) { message.textContent = "Set the strip width, or set both width and length to 0 when you have no felt."; return; }
     } else color.stockCm = number($("#newMaterialStock").value, 0);
     const row = materialTrigger?.closest("[data-toy]");
     const toy = row && state.toys.find((item) => item.id === row.dataset.toy);
@@ -777,6 +955,19 @@
   function openCutLayout(colorId, trigger) {
     const color = findColor(colorId, "felt");
     if (!color) return;
+    const dialog = $("#cutLayoutDialog");
+    dialog.dataset.colorId = color.id;
+    dialog.dataset.returnFocus = trigger ? colorId : "";
+    $("#cutTolerance").value = String(state.layoutToleranceCm);
+    renderCutLayout(color.id);
+    dialog.showModal();
+    placeSparkleCanvas(dialog);
+    $("#closeCutLayout").focus();
+  }
+
+  function renderCutLayout(colorId) {
+    const color = findColor(colorId, "felt");
+    if (!color) return;
     const layout = calculate().layouts.get(color.id);
     if (!layout) return;
     $("#cutLayoutTitle").textContent = color.name + " cut layout";
@@ -785,14 +976,10 @@
     $("#cutLengthUsed").textContent = cm(layout.usedLength) + " cm";
     $("#cutLengthLeft").textContent = cm(Math.max(0, color.lengthCm - layout.usedLength)) + " cm";
     const note = $("#cutLayoutNote");
-    note.textContent = layout.required > layout.placed.length ? (layout.required - layout.placed.length) + " pattern(s) do not fit this strip. Try adding more length or increasing the strip width. Layout uses rectangular cut bounds and can rotate pieces 90°; curved pieces may nest more tightly when cut by hand." : "All planned patterns fit. Layout uses rectangular cut bounds and can rotate pieces 90°; curved pieces may nest more tightly when cut by hand.";
-    if (layout.truncated) note.textContent += " Only the first " + MAX_LAYOUT_PIECES + " pattern bounds are packed and drawn, so fit is a lower bound.";
+    note.textContent = layout.required > layout.placed.length ? (layout.required - layout.placed.length) + " pattern(s) do not fit this strip. Try adding more length or increasing the strip width. Pieces are nested by their actual cut outlines and can turn a quarter turn to reuse gaps." : "All planned patterns fit. Pieces are nested by their actual cut outlines and can turn a quarter turn to reuse gaps.";
+    note.textContent += state.layoutToleranceCm > 0 ? " Dashed outlines show about " + cm(state.layoutToleranceCm) + " cm of clearance around each shape." : " Tolerance is 0 cm, so no extra clearance border is used.";
+    if (layout.truncated) note.textContent += " Only the first " + MAX_LAYOUT_PIECES + " pattern shapes are packed and drawn, so fit is a lower bound.";
     $("#cutDiagram").innerHTML = makeCutDiagram(color, layout);
-    const dialog = $("#cutLayoutDialog");
-    dialog.dataset.returnFocus = trigger ? colorId : "";
-    dialog.showModal();
-    placeSparkleCanvas(dialog);
-    $("#closeCutLayout").focus();
   }
 
   function makeCutDiagram(color, layout) {
@@ -800,13 +987,16 @@
     if (!(width > 0 && length > 0)) return '<p class="diagram-empty">Enter a strip width and length to create a cut layout.</p>';
     const material = escape(color.hex);
     const [red, green, blue] = color.hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16));
-    const boundsInk = .299 * red + .587 * green + .114 * blue > 140 ? "#302e3e" : "#fffefa";
+    const shapeInk = .299 * red + .587 * green + .114 * blue > 140 ? "#302e3e" : "#fffefa";
+    const tolerance = number(state.layoutToleranceCm, 1);
     const cuts = layout.placed.map((item) => {
       const shape = item.item.shape;
       const original = shape === "hat" ? HAT_BOUNDS : BASE_BOUNDS[shape];
-      const transform = item.rotated ? ' transform="translate(' + original.height + ',0) rotate(90)"' : "";
+      const rotation = item.rotation || 0;
+      const transform = rotation === 90 ? ' transform="translate(' + original.height + ',0) rotate(90)"' : rotation === 180 ? ' transform="translate(' + original.width + ',' + original.height + ') rotate(180)"' : rotation === 270 ? ' transform="translate(0,' + original.width + ') rotate(-90)"' : "";
       const label = shape === "hat" ? "HAT" : shape.toUpperCase();
-      return '<g><rect x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" rx="0.35" fill="none" stroke="' + boundsInk + '" stroke-width="0.12" stroke-dasharray="0.5 0.35"/><svg x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" viewBox="0 0 ' + item.width + ' ' + item.height + '" preserveAspectRatio="none"><g' + transform + '>' + patternSvg(shape) + '</g></svg><text x="' + (item.x + item.width / 2) + '" y="' + (item.y + item.height / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="1.05" font-weight="700" fill="#302e3e">' + label + '</text></g>';
+      const allowance = tolerance > 0 ? '<g fill="none" stroke="' + shapeInk + '" stroke-opacity=".5" stroke-width="' + (tolerance * 2) + '" stroke-dasharray="0.55 0.4" stroke-linecap="round" stroke-linejoin="round">' + patternSvg(shape) + '</g>' : "";
+      return '<g><svg x="' + item.x + '" y="' + item.y + '" width="' + item.width + '" height="' + item.height + '" viewBox="0 0 ' + item.width + ' ' + item.height + '" overflow="visible"><g' + transform + '>' + allowance + patternSvg(shape) + '</g></svg><text x="' + (item.x + item.width / 2) + '" y="' + (item.y + item.height / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="1.05" font-weight="700" fill="#302e3e" stroke="' + shapeInk + '" stroke-width=".16" paint-order="stroke">' + label + '</text></g>';
     }).join("");
     const remaining = Math.max(0, length - layout.usedLength);
     const leftover = remaining > 0.1 ? '<text x="' + (width / 2) + '" y="' + (layout.usedLength + remaining / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="' + Math.min(1.3, width / 9, remaining / 1.5) + '" fill="#302e3e" stroke="#fffefa" stroke-width=".2" paint-order="stroke">Unused strip</text>' : "";
@@ -1006,6 +1196,7 @@
       const color = state.colors.find((item) => item.id === row.dataset.stock);
       if (!color || !confirm("Remove " + color.name + " and clear it from toy assignments?")) return;
       state.colors = state.colors.filter((item) => item.id !== color.id);
+      delete state.purchases[color.id];
       state.toys.forEach((toy) => {
         toy.ruffles = toy.ruffles.map((item) => item === color.id ? "" : item);
         toy.extras = toy.extras.map((item) => item === color.id ? "" : item);
@@ -1042,6 +1233,10 @@
     if (category === "felt") {
       color.widthCm = number($("#newColourWidth").value, 20);
       color.lengthCm = number($("#newColourLength").value, 0);
+      if (color.widthCm === 0 && color.lengthCm > 0) {
+        msg.textContent = "Set the strip width, or set both width and length to 0 when you have no felt.";
+        msg.classList.add("error"); $("#newColourWidth").focus(); return;
+      }
     } else color.stockCm = number($("#newColourStock").value, 0);
     state.colors.push(color);
     event.currentTarget.reset(); $("#newColourStock").value = "0"; $("#newColourWidth").value = "20"; $("#newColourLength").value = "0"; $("#newColourHex").value = "#ff83c7";
@@ -1078,11 +1273,34 @@
     } catch (error) { message.textContent = error.message || "That backup could not be read."; message.classList.add("error"); }
   });
 
+  const shoppingDrawer = $("#shoppingDrawer");
+  $("#openShopping").addEventListener("click", () => {
+    shoppingDrawer.showModal(); placeSparkleCanvas(shoppingDrawer);
+    $("#openShopping").setAttribute("aria-expanded", "true");
+    requestAnimationFrame(() => shoppingDrawer.classList.add("visible"));
+    $("#closeShopping").focus();
+  });
+  $("#closeShopping").addEventListener("click", () => shoppingDrawer.close());
+  shoppingDrawer.addEventListener("close", () => {
+    shoppingDrawer.classList.remove("visible"); placeSparkleCanvas(null);
+    $("#openShopping").setAttribute("aria-expanded", "false"); $("#openShopping").focus();
+  });
+
   const drawer = $("#yardDrawer");
   $("#openConverter").addEventListener("click", () => { drawer.showModal(); placeSparkleCanvas(drawer); $("#openConverter").setAttribute("aria-expanded", "true"); requestAnimationFrame(() => drawer.classList.add("visible")); $("#yardsInput").focus(); });
   $("#closeConverter").addEventListener("click", () => drawer.close());
   drawer.addEventListener("close", () => { drawer.classList.remove("visible"); placeSparkleCanvas(null); $("#openConverter").setAttribute("aria-expanded", "false"); $("#openConverter").focus(); });
   $("#closeCutLayout").addEventListener("click", () => $("#cutLayoutDialog").close());
+  $("#cutTolerance").addEventListener("input", (event) => {
+    state.layoutToleranceCm = event.currentTarget.value === "" ? 1 : Math.min(MAX_LAYOUT_TOLERANCE, number(event.currentTarget.value, 1));
+    if (Number(event.currentTarget.value) > MAX_LAYOUT_TOLERANCE) event.currentTarget.value = String(MAX_LAYOUT_TOLERANCE);
+    updateTotals();
+    renderCutLayout($("#cutLayoutDialog").dataset.colorId);
+    save();
+  });
+  $("#cutTolerance").addEventListener("change", (event) => {
+    if (event.currentTarget.value === "") event.currentTarget.value = String(state.layoutToleranceCm);
+  });
   $("#cutLayoutDialog").addEventListener("close", (event) => {
     placeSparkleCanvas(null);
     cutDiagram.replaceChildren();
