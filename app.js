@@ -358,14 +358,14 @@
     stockRows.setAttribute("aria-labelledby", activeStockCategory + "StockTab");
     stockRows.innerHTML = current.map((color) => {
       const title = '<div class="stock-colour">' + swatch(color) + '<div><span class="stock-name">' + escape(color.name) + '</span><small class="stock-meta" data-placements>No planned use</small></div></div>';
-      if (felt) return '<div class="stock-row felt-stock-row" data-stock="' + escape(color.id) + '">' + title +
+      if (felt) return '<div class="stock-row felt-stock-row" data-stock="' + escape(color.id) + '" style="--stock-color:' + escape(color.hex) + '">' + title +
         '<div class="felt-dimensions"><label><span class="dimension-label">Width</span><input type="number" min="0.1" step="0.1" value="' + escape(color.widthCm) + '" data-stock-width aria-label="Strip width for ' + escape(color.name) + ' in centimetres"><i>cm ×</i></label><label><span class="dimension-label">Length</span><input type="number" min="0" step="0.1" value="' + escape(color.lengthCm) + '" data-stock-length aria-label="Strip length for ' + escape(color.name) + ' in centimetres"><small>cm</small></label></div>' +
         '<div class="amount" data-label="Patterns"><span data-committed>0 cuts</span><small data-pattern-note>planned</small></div>' +
         '<div class="amount" data-label="Fit"><span data-fit>0 / 0</span><small>fit from plan</small></div>' +
         '<div class="amount" data-label="Length left"><span data-remaining>0 cm</span><small>unused strip length</small></div>' +
         '<div class="stock-status"><button class="layout-button" type="button" data-open-layout>View layout <span aria-hidden="true">↗</span></button><button class="stock-remove" type="button" data-remove-stock aria-label="Remove ' + escape(color.name) + ' from stock">×</button></div></div>';
       const stockLabel = color.category === "tape" ? "Tape stock for " : "Ruffle stock for ";
-      return '<div class="stock-row" data-stock="' + escape(color.id) + '">' + title +
+      return '<div class="stock-row" data-stock="' + escape(color.id) + '" style="--stock-color:' + escape(color.hex) + '">' + title +
         '<label class="stock-cell" data-label="On hand"><span class="sr">' + stockLabel + escape(color.name) + ' in centimetres</span><span class="unit"><input class="stock-input" type="number" min="0" step="0.1" value="' + escape(color.stockCm) + '" data-stock-value aria-label="' + stockLabel + escape(color.name) + ' in centimetres"><i>cm</i></span></label>' +
         '<div class="amount" data-label="Committed"><span data-committed>0 cm</span><small>all toy runs</small></div>' +
         '<div class="amount" data-label="Per used toy"><span data-per-piece>—</span><small>per toy</small></div>' +
@@ -576,6 +576,7 @@
     materialSearch.value = "";
     showMaterialResults();
     materialPicker.showPopover({ source: trigger });
+    placeSparkleCanvas(materialPicker);
     positionMaterialPicker();
     materialSearch.focus({ preventScroll: true });
   }
@@ -596,7 +597,10 @@
   }
 
   materialPicker.addEventListener("beforetoggle", (event) => {
-    if (event.newState === "closed") materialTrigger?.setAttribute("aria-expanded", "false");
+    if (event.newState === "closed") {
+      materialTrigger?.setAttribute("aria-expanded", "false");
+      if (sparkleDialog === materialPicker) placeSparkleCanvas(null);
+    }
   });
   materialPicker.addEventListener("focusout", (event) => {
     if (materialPicker.matches(":popover-open") && event.relatedTarget && !materialPicker.contains(event.relatedTarget)) {
@@ -660,6 +664,8 @@
     const dialog = $("#cutLayoutDialog");
     dialog.dataset.returnFocus = trigger ? colorId : "";
     dialog.showModal();
+    placeSparkleCanvas(dialog);
+    startFabricSimulation($(".cut-fabric", dialog));
     $("#closeCutLayout").focus();
   }
 
@@ -678,25 +684,316 @@
     }).join("");
     const remaining = Math.max(0, length - layout.usedLength);
     const leftover = remaining > 0.1 ? '<text x="' + (width / 2) + '" y="' + (layout.usedLength + remaining / 2) + '" text-anchor="middle" dominant-baseline="middle" font-family="Poppins,Arial,sans-serif" font-size="' + Math.min(1.3, width / 9, remaining / 1.5) + '" fill="#302e3e" stroke="#fffefa" stroke-width=".2" paint-order="stroke">Unused strip</text>' : "";
-    return '<div class="cut-fabric" style="--fabric-colour:' + material + '"><div class="cut-fabric-surface"><svg class="cut-svg" role="img" aria-label="Cut layout with ' + layout.placed.length + ' patterns on a ' + cm(width) + ' by ' + cm(length) + ' centimetre strip" viewBox="0 0 ' + width + ' ' + length + '"><g fill="#fffefa" fill-opacity=".26" stroke="#302e3e" stroke-width=".18" stroke-linejoin="round">' + cuts + '</g>' + leftover + '</svg></div></div>';
+    return '<div class="cut-fabric" style="--fabric-colour:' + material + '"><canvas class="fabric-physics" aria-hidden="true"></canvas><svg class="cut-svg" role="img" aria-label="Cut layout with ' + layout.placed.length + ' patterns on a ' + cm(width) + ' by ' + cm(length) + ' centimetre strip" viewBox="0 0 ' + width + ' ' + length + '"><g fill="#fffefa" fill-opacity=".26" stroke="#302e3e" stroke-width=".18" stroke-linejoin="round">' + cuts + '</g>' + leftover + '</svg></div>';
   }
 
   const cutDiagram = $("#cutDiagram");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let fabricSimulation = null;
+
+  function stopFabricSimulation() {
+    if (!fabricSimulation) return;
+    if (fabricSimulation.frame) cancelAnimationFrame(fabricSimulation.frame);
+    fabricSimulation.observer.disconnect();
+    fabricSimulation = null;
+  }
+
+  function startFabricSimulation(fabric) {
+    stopFabricSimulation();
+    const canvas = $(".fabric-physics", fabric);
+    const context = canvas.getContext("2d", { alpha: true });
+    if (!context) return;
+    const simulation = { fabric, canvas, context, observer: new ResizeObserver(resizeFabric), frame: 0 };
+    fabricSimulation = simulation;
+    simulation.observer.observe(fabric);
+    fabric.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "touch" || reduceMotion.matches) return;
+      simulation.lastPointer = { x: event.clientX - fabric.getBoundingClientRect().left, y: event.clientY - fabric.getBoundingClientRect().top };
+      simulation.lastImpulse = performance.now();
+      simulation.addImpulse(event.clientX, event.clientY, 180);
+    });
+
+    function resizeFabric() {
+      if (fabricSimulation !== simulation) return;
+      const bounds = fabric.getBoundingClientRect();
+      if (bounds.width < 1 || bounds.height < 1) return;
+      const scale = Math.min(window.devicePixelRatio || 1, 1.5, 3000 / bounds.width, 3000 / bounds.height);
+      canvas.width = Math.max(1, Math.round(bounds.width * scale));
+      canvas.height = Math.max(1, Math.round(bounds.height * scale));
+      simulation.width = bounds.width;
+      simulation.height = bounds.height;
+      simulation.scale = scale;
+      simulation.columns = Math.max(3, Math.min(42, Math.ceil(bounds.width / 15) + 1));
+      simulation.rows = Math.max(3, Math.min(110, Math.ceil(bounds.height / 15) + 1));
+      simulation.spacingX = bounds.width / (simulation.columns - 1);
+      simulation.spacingY = bounds.height / (simulation.rows - 1);
+      simulation.heightField = new Float32Array(simulation.columns * simulation.rows);
+      simulation.velocity = new Float32Array(simulation.heightField.length);
+      drawFabric(simulation);
+    }
+
+    simulation.addImpulse = (clientX, clientY, amount) => {
+      const bounds = fabric.getBoundingClientRect();
+      if (bounds.width < 1 || bounds.height < 1) return;
+      const localX = Math.max(0, Math.min(bounds.width, clientX - bounds.left));
+      const localY = Math.max(0, Math.min(bounds.height, clientY - bounds.top));
+      const centreColumn = Math.min(simulation.columns - 1, Math.round(localX / simulation.spacingX));
+      const centreRow = Math.min(simulation.rows - 1, Math.round(localY / simulation.spacingY));
+      for (let row = Math.max(1, centreRow - 2); row <= Math.min(simulation.rows - 2, centreRow + 2); row++) {
+        for (let column = Math.max(1, centreColumn - 2); column <= Math.min(simulation.columns - 2, centreColumn + 2); column++) {
+          const xDistance = (column - centreColumn) * simulation.spacingX;
+          const yDistance = (row - centreRow) * simulation.spacingY;
+          const distanceSquared = xDistance * xDistance + yDistance * yDistance;
+          simulation.velocity[row * simulation.columns + column] += amount * Math.exp(-distanceSquared / 850);
+        }
+      }
+      if (!simulation.frame && !reduceMotion.matches) {
+        simulation.lastTime = performance.now();
+        simulation.frame = requestAnimationFrame((time) => animateFabric(simulation, time));
+      }
+    };
+
+    resizeFabric();
+  }
+
+  function drawFabric(simulation) {
+    const { context, columns, rows, width, height, scale, heightField } = simulation;
+    if (!width || !height) return;
+    context.setTransform(scale, 0, 0, scale, 0, 0);
+    context.clearRect(0, 0, width, height);
+    const xSpacing = width / (columns - 1);
+    const ySpacing = height / (rows - 1);
+    context.lineWidth = 1;
+
+    for (let row = 1; row < rows - 1; row += 1) {
+      context.beginPath();
+      for (let column = 0; column < columns; column += 1) {
+        const depth = heightField[row * columns + column];
+        const x = column * xSpacing + depth * .13;
+        const y = row * ySpacing - depth * .43;
+        if (column === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.strokeStyle = row % 2 ? "rgba(255,255,255,.25)" : "rgba(39,36,54,.2)";
+      context.stroke();
+    }
+
+    for (let column = 1; column < columns - 1; column += 1) {
+      context.beginPath();
+      for (let row = 0; row < rows; row += 1) {
+        const depth = heightField[row * columns + column];
+        const x = column * xSpacing + depth * .13;
+        const y = row * ySpacing - depth * .43;
+        if (row === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      }
+      context.strokeStyle = column % 2 ? "rgba(255,255,255,.2)" : "rgba(39,36,54,.17)";
+      context.stroke();
+    }
+
+    for (let row = 0; row < rows - 1; row += 1) {
+      for (let column = 0; column < columns - 1; column += 1) {
+        const index = row * columns + column;
+        const depth = heightField[index];
+        const slope = ((heightField[index + 1] - depth) / xSpacing + (heightField[index + columns] - depth) / ySpacing);
+        const alpha = Math.min(.15, Math.abs(slope) * .06 + Math.abs(depth) * .0012);
+        if (alpha < .009) continue;
+        context.fillStyle = slope > 0 ? "rgba(255,255,255," + alpha + ")" : "rgba(39,36,54," + alpha + ")";
+        context.beginPath();
+        context.moveTo(column * xSpacing + depth * .13, row * ySpacing - depth * .43);
+        const rightDepth = heightField[index + 1];
+        context.lineTo((column + 1) * xSpacing + rightDepth * .13, row * ySpacing - rightDepth * .43);
+        const diagonalDepth = heightField[index + columns + 1];
+        context.lineTo((column + 1) * xSpacing + diagonalDepth * .13, (row + 1) * ySpacing - diagonalDepth * .43);
+        const bottomDepth = heightField[index + columns];
+        context.lineTo(column * xSpacing + bottomDepth * .13, (row + 1) * ySpacing - bottomDepth * .43);
+        context.closePath();
+        context.fill();
+      }
+    }
+  }
+
+  function animateFabric(simulation, time) {
+    if (fabricSimulation !== simulation) return;
+    const dt = Math.min(.03, Math.max(.001, (time - simulation.lastTime) / 1000));
+    simulation.lastTime = time;
+    const { columns, rows, heightField, velocity, spacingX, spacingY } = simulation;
+    const horizontalForce = 110 * 110 / (spacingX * spacingX);
+    const verticalForce = 110 * 110 / (spacingY * spacingY);
+    let active = false;
+
+    for (let row = 1; row < rows - 1; row += 1) {
+      for (let column = 1; column < columns - 1; column += 1) {
+        const index = row * columns + column;
+        const depth = heightField[index];
+        const horizontalBend = heightField[index - 1] - 2 * depth + heightField[index + 1];
+        const verticalBend = heightField[index - columns] - 2 * depth + heightField[index + columns];
+        velocity[index] += (horizontalBend * horizontalForce + verticalBend * verticalForce - velocity[index] * 4.7) * dt;
+        heightField[index] += velocity[index] * dt;
+        if (Math.abs(heightField[index]) > .12 || Math.abs(velocity[index]) > .35) active = true;
+      }
+    }
+
+    drawFabric(simulation);
+    if (active) simulation.frame = requestAnimationFrame((nextTime) => animateFabric(simulation, nextTime));
+    else simulation.frame = 0;
+  }
+
   cutDiagram.addEventListener("pointermove", (event) => {
-    if (event.pointerType !== "mouse" || reduceMotion.matches) return;
+    if (event.pointerType === "touch") return;
     const fabric = event.target.closest(".cut-fabric");
-    if (!fabric) return;
-    const { left, top, width } = fabric.getBoundingClientRect();
-    const across = Math.max(0, Math.min(1, (event.clientX - left) / width));
-    fabric.style.setProperty("--fabric-x", across * 100 + "%");
-    fabric.style.setProperty("--fabric-y", event.clientY - top + "px");
-    fabric.style.setProperty("--fabric-tilt", (across - .5) * 8 + "deg");
-    fabric.classList.add("is-moving");
+    if (!fabric || !fabricSimulation || fabricSimulation.fabric !== fabric || reduceMotion.matches) return;
+    const bounds = fabric.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const now = performance.now();
+    const distance = fabricSimulation.lastPointer ?
+      Math.hypot(x - fabricSimulation.lastPointer.x, y - fabricSimulation.lastPointer.y) : 0;
+    const elapsed = fabricSimulation.lastImpulse ? now - fabricSimulation.lastImpulse : 32;
+    if (distance > 3 && elapsed > 14) {
+      const speed = Math.min(850, distance / (elapsed / 1000));
+      fabricSimulation.addImpulse(event.clientX, event.clientY, 170 + speed * .34);
+      fabricSimulation.lastImpulse = now;
+    }
+    fabricSimulation.lastPointer = { x, y };
   });
-  cutDiagram.addEventListener("pointerout", (event) => {
-    const fabric = event.target.closest(".cut-fabric");
-    if (fabric && !fabric.contains(event.relatedTarget)) fabric.classList.remove("is-moving");
+
+  const cursorCanvas = $("#cursorSparkles");
+  const cursorCanvasHome = cursorCanvas.parentElement;
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const sparkles = [];
+  const sparkleColours = ["#fff9de", "#ffd0ed", "#e6dfff", "#d8ffae"];
+  let cursorPosition;
+  let sparkleFrame = 0;
+  let distanceToSparkle = 0;
+  let sparkleDialog = null;
+  let sparkleScale = 1;
+
+  if (finePointer.matches) document.documentElement.classList.add("sewing-cursor-active");
+
+  function resizeSparkleCanvas() {
+    sparkleScale = Math.min(window.devicePixelRatio || 1, 1.5);
+    const width = sparkleDialog ? sparkleDialog.clientWidth : window.innerWidth;
+    const height = sparkleDialog ? sparkleDialog.clientHeight : window.innerHeight;
+    cursorCanvas.width = Math.round(width * sparkleScale);
+    cursorCanvas.height = Math.round(height * sparkleScale);
+    cursorCanvas.getContext("2d")?.setTransform(sparkleScale, 0, 0, sparkleScale, 0, 0);
+  }
+
+  function placeSparkleCanvas(dialog) {
+    sparkleDialog = dialog;
+    if (dialog) {
+      dialog.classList.add("has-sewing-trail");
+      dialog.append(cursorCanvas);
+    } else {
+      cursorCanvasHome.append(cursorCanvas);
+      cursorCanvasHome.querySelectorAll(".has-sewing-trail").forEach((item) => item.classList.remove("has-sewing-trail"));
+    }
+    resizeSparkleCanvas();
+  }
+
+  function sparkleCanvasOrigin() {
+    if (!sparkleDialog) return { x: 0, y: 0 };
+    const bounds = sparkleDialog.getBoundingClientRect();
+    return { x: bounds.left + sparkleDialog.clientLeft, y: bounds.top + sparkleDialog.clientTop };
+  }
+
+  function addSparkle(x, y) {
+    const kind = Math.random() < .37 ? "dust" : "star";
+    sparkles.push({
+      x: x + (Math.random() - .5) * 5,
+      y: y + (Math.random() - .5) * 5,
+      vx: (Math.random() - .5) * 20,
+      vy: -9 - Math.random() * 22,
+      size: kind === "dust" ? .65 + Math.random() * .8 : 1.3 + Math.random() * 2.1,
+      color: sparkleColours[Math.floor(Math.random() * sparkleColours.length)],
+      age: 0,
+      lifespan: .42 + Math.random() * .43,
+      angle: Math.random() * Math.PI,
+      spin: (Math.random() - .5) * 2.5,
+      kind
+    });
+    if (sparkles.length > 96) sparkles.splice(0, sparkles.length - 96);
+    if (!sparkleFrame) sparkleFrame = requestAnimationFrame(animateSparkles);
+  }
+
+  function animateSparkles(time) {
+    const context = cursorCanvas.getContext("2d");
+    if (!context) { sparkleFrame = 0; return; }
+    const dt = Math.min(.04, Math.max(.001, (time - (animateSparkles.lastTime || time)) / 1000));
+    animateSparkles.lastTime = time;
+    const origin = sparkleCanvasOrigin();
+    context.clearRect(0, 0, cursorCanvas.width / sparkleScale, cursorCanvas.height / sparkleScale);
+
+    for (let index = sparkles.length - 1; index >= 0; index -= 1) {
+      const particle = sparkles[index];
+      particle.age += dt;
+      if (particle.age >= particle.lifespan) { sparkles.splice(index, 1); continue; }
+      particle.x += particle.vx * dt;
+      particle.y += particle.vy * dt;
+      particle.vx *= 1 - Math.min(1, dt * .95);
+      particle.vy *= 1 - Math.min(1, dt * .72);
+      particle.angle += particle.spin * dt;
+      const fade = 1 - particle.age / particle.lifespan;
+      const shimmer = .75 + Math.sin(particle.age * 24) * .2;
+      context.globalAlpha = fade * shimmer;
+      context.fillStyle = particle.color;
+      context.save();
+      context.translate(particle.x - origin.x, particle.y - origin.y);
+      if (particle.kind === "dust") {
+        context.beginPath();
+        context.arc(0, 0, particle.size * (.6 + fade * .4), 0, Math.PI * 2);
+        context.fill();
+      } else {
+        context.rotate(particle.angle);
+        context.beginPath();
+        for (let point = 0; point < 8; point += 1) {
+          const angle = point * Math.PI / 4;
+          const radius = point % 2 ? particle.size * .2 : particle.size;
+          const px = Math.cos(angle) * radius;
+          const py = Math.sin(angle) * radius;
+          if (point === 0) context.moveTo(px, py);
+          else context.lineTo(px, py);
+        }
+        context.closePath();
+        context.fill();
+      }
+      context.restore();
+    }
+
+    context.globalAlpha = 1;
+    sparkleFrame = sparkles.length ? requestAnimationFrame(animateSparkles) : 0;
+  }
+
+  resizeSparkleCanvas();
+  window.addEventListener("resize", resizeSparkleCanvas, { passive: true });
+  window.addEventListener("pointermove", (event) => {
+    if (!finePointer.matches || event.pointerType === "touch") return;
+    const movement = cursorPosition ? { x: event.clientX - cursorPosition.x, y: event.clientY - cursorPosition.y } : { x: 0, y: 0 };
+    if (cursorPosition && !reduceMotion.matches) {
+      const distance = Math.hypot(movement.x, movement.y);
+      distanceToSparkle += distance;
+      const steps = Math.min(8, Math.floor(distanceToSparkle / 5));
+      for (let step = 1; step <= steps; step += 1) {
+        const blend = step / steps;
+        addSparkle(cursorPosition.x + movement.x * blend, cursorPosition.y + movement.y * blend);
+      }
+      distanceToSparkle %= 5;
+    }
+    cursorPosition = { x: event.clientX, y: event.clientY };
+  }, { passive: true });
+  window.addEventListener("pointerout", (event) => {
+    if (event.relatedTarget === null) {
+      cursorPosition = null;
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) return;
+    sparkles.length = 0;
+    cursorPosition = null;
+    if (sparkleFrame) cancelAnimationFrame(sparkleFrame);
+    sparkleFrame = 0;
+    cursorCanvas.getContext("2d")?.clearRect(0, 0, cursorCanvas.width, cursorCanvas.height);
   });
 
   document.addEventListener("click", (event) => {
@@ -793,8 +1090,9 @@
     $$('[data-mode]').forEach((button) => { const selected = button.dataset.mode === mode; button.classList.toggle("active", selected); button.setAttribute("aria-selected", String(selected)); button.tabIndex = selected ? 0 : -1; });
     if (isExport) $("#exportText").value = exportText();
   }
-  $("#openBackup").addEventListener("click", () => { backupMode("export"); $("#backupDialog").showModal(); });
+  $("#openBackup").addEventListener("click", () => { const dialog = $("#backupDialog"); backupMode("export"); dialog.showModal(); placeSparkleCanvas(dialog); });
   $("#closeBackup").addEventListener("click", () => $("#backupDialog").close());
+  $("#backupDialog").addEventListener("close", () => placeSparkleCanvas(null));
   $$("[data-mode]").forEach((button) => button.addEventListener("click", () => backupMode(button.dataset.mode)));
   $("#copyBackup").addEventListener("click", async () => {
     const message = $("#backupMessage");
@@ -814,11 +1112,13 @@
   });
 
   const drawer = $("#yardDrawer");
-  $("#openConverter").addEventListener("click", () => { drawer.showModal(); $("#openConverter").setAttribute("aria-expanded", "true"); requestAnimationFrame(() => drawer.classList.add("visible")); $("#yardsInput").focus(); });
+  $("#openConverter").addEventListener("click", () => { drawer.showModal(); placeSparkleCanvas(drawer); $("#openConverter").setAttribute("aria-expanded", "true"); requestAnimationFrame(() => drawer.classList.add("visible")); $("#yardsInput").focus(); });
   $("#closeConverter").addEventListener("click", () => drawer.close());
-  drawer.addEventListener("close", () => { drawer.classList.remove("visible"); $("#openConverter").setAttribute("aria-expanded", "false"); $("#openConverter").focus(); });
+  drawer.addEventListener("close", () => { drawer.classList.remove("visible"); placeSparkleCanvas(null); $("#openConverter").setAttribute("aria-expanded", "false"); $("#openConverter").focus(); });
   $("#closeCutLayout").addEventListener("click", () => $("#cutLayoutDialog").close());
   $("#cutLayoutDialog").addEventListener("close", (event) => {
+    stopFabricSimulation();
+    placeSparkleCanvas(null);
     cutDiagram.replaceChildren();
     const colorId = event.currentTarget.dataset.returnFocus;
     if (colorId) $('[data-stock="' + CSS.escape(colorId) + '"] [data-open-layout]')?.focus();
