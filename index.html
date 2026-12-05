@@ -71,8 +71,8 @@
         <form class="add-colour" id="addColourForm">
           <label class="field category-field"><span>Category</span><select id="newColourCategory"><option value="ruffles">Ruffles</option><option value="felt">Felt</option><option value="tape">Tape</option></select></label>
           <label class="field name-field"><span>Colour name</span><input id="newColourName" maxlength="50" placeholder="e.g. Bubblegum pink" required autocomplete="off"></label>
-          <label class="field linear-stock-field" data-linear-stock><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
-          <label class="field felt-stock-field" data-felt-stock hidden><span>Strip width</span><span class="unit"><input id="newColourWidth" type="number" min="0.1" step="0.1" value="20" disabled><i>cm</i></span></label>
+          <label class="field linear-stock-field" data-linear-stock><span>Stock length</span><span class="unit"><input id="newColourStock" type="number" min="0" step="0.1" value="0"><i>cm</i></span></label>
+          <label class="field felt-stock-field" data-felt-stock hidden><span>Strip width</span><span class="unit"><input id="newColourWidth" type="number" min="0.1" step="0.1" value="20" required disabled><i>cm</i></span></label>
           <label class="field felt-stock-field" data-felt-stock hidden><span>Strip length</span><span class="unit"><input id="newColourLength" type="number" min="0" step="0.1" value="0" disabled><i>cm</i></span></label>
           <label class="field swatch-field"><span>Swatch</span><input class="swatch-picker" id="newColourHex" type="color" value="#ff83c7" aria-label="Choose colour swatch"></label>
           <button class="button primary" type="submit">＋ Add colour</button>
@@ -118,10 +118,11 @@
     <form id="newMaterialForm">
       <input id="newMaterialCategory" type="hidden" value="felt">
       <label class="field"><span>Colour name</span><input id="newMaterialName" maxlength="50" autocomplete="off" required></label>
+      <p class="new-material-help">Set stock to 0 if you need to buy it. Once assigned, the planner adds any shortage to your shopping list.</p>
       <div class="new-material-stock-fields">
-        <label class="field" data-new-linear><span>Stock length</span><span class="unit"><input id="newMaterialStock" type="number" min="0" step="0.1" value="0" required><i>cm</i></span></label>
+        <label class="field" data-new-linear><span>Stock length</span><span class="unit"><input id="newMaterialStock" type="number" min="0" step="0.1" value="0"><i>cm</i></span></label>
         <label class="field" data-new-felt hidden><span>Strip width</span><span class="unit"><input id="newMaterialWidth" type="number" min="0.1" step="0.1" value="20" required disabled><i>cm</i></span></label>
-        <label class="field" data-new-felt hidden><span>Strip length</span><span class="unit"><input id="newMaterialLength" type="number" min="0" step="0.1" value="0" required disabled><i>cm</i></span></label>
+        <label class="field" data-new-felt hidden><span>Strip length</span><span class="unit"><input id="newMaterialLength" type="number" min="0" step="0.1" value="0" disabled><i>cm</i></span></label>
       </div>
       <label class="field new-material-swatch"><span>Colour swatch</span><input id="newMaterialHex" type="color" value="#ff83c7" aria-label="Colour swatch"></label>
       <p class="form-message" id="newMaterialMessage" role="status" aria-live="polite"></p>

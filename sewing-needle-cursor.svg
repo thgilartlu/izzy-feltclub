@@ -1,9 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="38" height="42" viewBox="0 0 38 42">
-  <path d="M21 21c4.8 2.6 10.4 4.6 11 9.5.4 3.5-1.8 6.3-5.1 6.4-3.4.1-6.2-2.2-6-5.1.1-2.2 2.3-3.5 4.1-2.4 1.3.8 1.3 2.5.1 3.2" fill="none" stroke="#302e3e" stroke-width="4.2" stroke-linecap="round"/>
-  <path d="M21 21c4.8 2.6 10.4 4.6 11 9.5.4 3.5-1.8 6.3-5.1 6.4-3.4.1-6.2-2.2-6-5.1.1-2.2 2.3-3.5 4.1-2.4 1.3.8 1.3 2.5.1 3.2" fill="none" stroke="#c64f91" stroke-width="2.1" stroke-linecap="round"/>
-  <path d="M3 3 22 22" fill="none" stroke="#302e3e" stroke-width="6.2" stroke-linecap="round"/>
-  <path d="M2.5 2.5 21.5 21.5" fill="none" stroke="#c7c6d1" stroke-width="3.1" stroke-linecap="round"/>
-  <path d="m3.2 3.2 13.1 13.1" fill="none" stroke="#fffefa" stroke-width="1" stroke-linecap="round"/>
-  <ellipse cx="19.2" cy="19.2" rx="1.25" ry="2.2" fill="#fffefa" stroke="#625f70" stroke-width="1.1" transform="rotate(-45 19.2 19.2)"/>
-  <path d="m2.2 2.2 1.4 1.4" fill="none" stroke="#302e3e" stroke-width="1.2" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <path d="M2 2 7.5 4 31 27.5a3.4 3.4 0 0 1 0 4.8 3.4 3.4 0 0 1-4.8 0L4 7.5Z" fill="#302e3e"/>
+  <path d="M3.7 3.7 7 4.9 29.7 27.6a3.1 3.1 0 0 1 0 4.4 3.1 3.1 0 0 1-4.4 0L4.9 7Z" fill="#c9c8d3"/>
+  <path d="M4 4 6.5 6.5 23.5 23.5" fill="none" stroke="#fffefa" stroke-width="1.1" stroke-linecap="round" opacity=".9"/>
+  <ellipse cx="28.6" cy="28.6" rx="1.35" ry="2.35" fill="#fffefa" stroke="#302e3e" stroke-width="1.15" transform="rotate(-45 28.6 28.6)"/>
+  <ellipse cx="28.6" cy="28.6" rx=".55" ry="1.45" fill="#777487" transform="rotate(-45 28.6 28.6)"/>
 </svg>

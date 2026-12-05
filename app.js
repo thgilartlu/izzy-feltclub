@@ -110,7 +110,7 @@
     return '<button class="material-trigger' + (color ? " has-material" : "") + '" type="button" data-material="' + field + '"' +
       (index === undefined ? "" : ' data-index="' + index + '"') +
       ' aria-label="' + escape(action) + '" aria-expanded="false" popovertarget="materialPicker">' +
-      (color ? swatch(color) + '<span class="material-name">' + escape(color.name) + '</span>' : icon + (adding || field === "collar" ? escape(label) : "")) + '</button>';
+      (color ? swatch(color) + '<span class="material-name">' + escape(color.name) + '</span>' : icon + ((field === "ruffles" && adding) || field === "collar" ? escape(label) : "")) + '</button>';
   }
   const shapeSvg = (shape) => {
     if (shape === "heart") return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8.2-4.7-8.2-11A4.8 4.8 0 0 1 12 7.4 4.8 4.8 0 0 1 20.2 10C20.2 16.3 12 21 12 21Z"/></svg>';
