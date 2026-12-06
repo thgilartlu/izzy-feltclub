@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://cdn.jsdelivr.net">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-y2k@0.6.5/theme.css">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@astryxdesign/theme-y2k@0.6.5/fonts.css">
-  <link rel="stylesheet" href="./styles.css?v=roll-dock-2">
+  <link rel="stylesheet" href="./styles.css?v=roll-dock-3">
   <script src="./app.js?v=roll-dock-2" defer></script>
 </head>
 <body>
@@ -30,8 +30,8 @@
         <article class="metric metric-left"><span>TAPE LEFT</span><b><i id="tapeRemaining">0</i> <small>cm</small></b><p><span id="tapeOnHand">0</span> cm on hand · <span id="tapeCommitted">0</span> cm committed</p></article>
       </section>
       <div class="planner-dock-frame"><nav class="planner-dock" id="plannerDock" role="tablist" aria-label="Planner views">
-        <button class="tab dock-tab active" id="calcTab" type="button" role="tab" aria-label="Calculator" aria-selected="true" aria-controls="calcView" data-view="calc"><svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8 7h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01M16 18h.01"/></svg><span class="dock-label">Calculator</span></button>
-        <button class="tab dock-tab" id="stockTab" type="button" role="tab" aria-label="Stock" aria-selected="false" aria-controls="stockView" data-view="stock" tabindex="-1"><svg class="dock-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v15H4zM14 4h6v15h-6zM2.5 21h19"/><path d="M6 7h2M16 7h2M6 11h2M16 11h2M6 15h2M16 15h2"/></svg><span class="dock-label">Stock</span></button>
+        <button class="tab dock-tab active" id="calcTab" type="button" role="tab" aria-label="Calculator" aria-selected="true" aria-controls="calcView" data-view="calc"><svg class="dock-icon dock-calculator-icon" viewBox="0 0 48 48" aria-hidden="true"><rect class="calc-shell" x="9" y="5" width="30" height="38" rx="9"/><rect class="calc-screen" x="15" y="11" width="18" height="9" rx="3"/><path class="calc-sparkle" d="m27 13.5 1.2 2.1 2.3 1.2-2.3 1.2-1.2 2.1-1.2-2.1-2.3-1.2 2.3-1.2z"/><circle class="calc-key calc-key-pink" cx="17" cy="27" r="2.4"/><circle class="calc-key calc-key-blue" cx="24" cy="27" r="2.4"/><circle class="calc-key calc-key-lime" cx="31" cy="27" r="2.4"/><circle class="calc-key calc-key-blue" cx="17" cy="35" r="2.4"/><circle class="calc-key calc-key-lime" cx="24" cy="35" r="2.4"/><circle class="calc-key calc-key-pink" cx="31" cy="35" r="2.4"/></svg><span class="dock-label">Calculator</span></button>
+        <button class="tab dock-tab" id="stockTab" type="button" role="tab" aria-label="Stock" aria-selected="false" aria-controls="stockView" data-view="stock" tabindex="-1"><svg class="dock-icon dock-chest-icon" viewBox="0 0 48 48" aria-hidden="true"><path class="chest-lid" d="m8 21 3-7q1-3 5-3h16q4 0 5 3l3 7z"/><path class="chest-cloth" d="M15 20v-6q0-3 3-3t3 3v6m3 0v-7q0-3 3-3t3 3v7"/><rect class="chest-body" x="7" y="20" width="34" height="22" rx="5"/><path class="chest-seam" d="M8 27h32"/><path class="chest-clasp" d="M21 25h6v8q-3-2-6 0z"/><path class="chest-star" d="m24 27 .8 1.7 1.8.2-1.4 1.2.4 1.8-1.6-.9-1.6.9.4-1.8-1.4-1.2 1.8-.2z"/></svg><span class="dock-label">Stock</span></button>
       </nav></div>
       <section class="view" id="calcView" role="tabpanel" aria-labelledby="calcTab">
         <div class="shape-panel">
